@@ -9,7 +9,7 @@
  * These assertions fail loudly if someone reintroduces:
  *   - loadSavedConfig() before loadThemes()
  *   - saving on load (no isBootstrapping guard)
- *   - applyThemePresets() on plain theme <select> change
+ *   - theme switching without applying its visual presets (v1.4.3 contract)
  *
  * Run: node test/test_dashboard_boot.js
  */
@@ -63,11 +63,11 @@ check('updateOverlayParams() delegates persistence to scheduleSave()', () => {
   assert.ok(!/setTimeout\(\s*saveUserConfig/.test(body), 'updateOverlayParams must not schedule saveUserConfig directly');
 });
 
-check('Theme <select> change does NOT apply presets', () => {
+check('Theme <select> change applies theme presets and updates overlay', () => {
   const idx = source.indexOf("selectTheme.addEventListener('change'");
   assert.notStrictEqual(idx, -1, 'selectTheme change handler missing');
   const body = source.slice(idx, idx + 220);
-  assert.ok(!/applyThemePresets/.test(body), 'switching theme must not overwrite the user typography preset');
+  assert.ok(/applyThemePresets\(/.test(body), 'switching theme must apply the theme visual presets');
   assert.ok(/updateOverlayParams\(\)/.test(body), 'theme change should still re-render the overlay');
 });
 
@@ -121,12 +121,18 @@ check('Channel handle has its own debounced save listener', () => {
     'typing the YouTube handle must trigger a save, not rely on another control');
 });
 
-check('Fresh install applies presets, plain switch does not', () => {
+check('Fresh install and catalog switch both apply presets and flush config', () => {
   const start = source.indexOf('async function installTheme(');
   const end = source.indexOf('async function deleteTheme(');
   const body = source.slice(start, end);
   assert.ok(/applyThemePresets\(themeId\)/.test(body), 'install should apply the theme preset');
   assert.ok(/await saveUserConfig\(\)/.test(body), 'install should flush the preference immediately');
+
+  const swStart = source.indexOf('async function selectThemeFromCatalog(');
+  assert.notStrictEqual(swStart, -1, 'selectThemeFromCatalog missing');
+  const swBody = source.slice(swStart, source.indexOf('function resetThemePresets(', swStart));
+  assert.ok(/applyThemePresets\(themeId\)/.test(swBody), 'catalog theme switch must apply theme preset');
+  assert.ok(/await saveUserConfig\(\)/.test(swBody), 'catalog theme switch must flush config immediately');
 });
 
 check('Explicit preset-reset action exists for the active theme', () => {

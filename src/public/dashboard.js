@@ -311,6 +311,7 @@ const THEME_SHORT_CODES = {
   classic: 'CL',
   undertale: 'UT',
   cyberpunk2077: 'CP',
+  aceattorney: 'AA',
 };
 
 const THEME_BANNER_CLASSES = {
@@ -327,6 +328,13 @@ function positionLabel(pos) {
 
 function themeShortCode(themeId) {
   const id = String(themeId || '');
+  const meta = (typeof installedThemesMap !== 'undefined' && installedThemesMap)
+    ? installedThemesMap.get(id)
+    : null;
+  if (meta && typeof meta.shortCode === 'string') {
+    const custom = meta.shortCode.replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase();
+    if (custom) return custom;
+  }
   if (THEME_SHORT_CODES[id]) return THEME_SHORT_CODES[id];
   const fallback = id.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
   return fallback || 'TH';
@@ -572,12 +580,12 @@ function scheduleSave() {
 }
 
 
-// Changing theme from the dropdown is a USER choice: keep their font/size/colour.
-// Presets are only applied on explicit actions (first install, or the reset button),
-// because silently resetting typography on every theme switch destroys customisation.
+// v1.4.3: Memakai tema = memakai preset visual resminya (font, ukuran, warna),
+// sementara arah aliran (Vertikal/Horizontal) & posisi sudut streamer tetap dipertahankan.
 selectTheme.addEventListener('change', () => {
+  applyThemePresets(selectTheme.value);
   updateOverlayParams();
-  loadCatalog();
+  renderCatalogGrid();
 });
 selectLayout.addEventListener('change', updateOverlayParams);
 if (inputFade) inputFade.addEventListener('input', updateOverlayParams);
@@ -590,6 +598,12 @@ if (ytTargetInput) {
     if (isBootstrapping) return;
     if (saveConfigTimeout) clearTimeout(saveConfigTimeout);
     saveConfigTimeout = setTimeout(saveUserConfig, 500);
+  });
+  ytTargetInput.addEventListener('keydown', (e) => {
+    if (e && e.key === 'Enter' && btnConnect && !btnConnect.disabled) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      btnConnect.click();
+    }
   });
 }
 
@@ -609,6 +623,11 @@ if (ytTargetInput) {
 let lastKnownConfig = null;
 
 async function saveUserConfig(forceFields = null) {
+  if (saveConfigTimeout) {
+    clearTimeout(saveConfigTimeout);
+    saveConfigTimeout = null;
+  }
+
   let layoutVal = selectLayout ? selectLayout.value : 'vertical';
   if (layoutVal.startsWith('horizontal')) {
     layoutVal = 'horizontal';
@@ -852,6 +871,7 @@ function setUIStatus(state, label) {
     settingsStatus.textContent = label;
     if (state === 'connected') settingsStatus.style.color = 'var(--accent-green)';
     else if (state === 'connecting') settingsStatus.style.color = 'var(--accent-yellow)';
+    else if (state === 'error') settingsStatus.style.color = 'var(--red-text)';
     else settingsStatus.style.color = 'var(--text-muted)';
   }
 }
@@ -871,31 +891,45 @@ function switchTab(tabId) {
   }
 }
 
-function selectThemeFromCatalog(themeId) {
+async function selectThemeFromCatalog(themeId) {
   if (selectTheme) {
-    // Picking an already-installed theme from the catalog is a theme switch, not a reinstall:
-    // respect the streamer's existing font/colour customisation.
+    // v1.4.3: Memakai tema = otomatis memakai preset visual resmi tema tersebut
+    // (font, ukuran, warna), mempertahankan layout Vertikal/Horizontal streamer,
+    // dan langsung flush ke /api/config agar OBS berganti seketika.
     selectTheme.value = themeId;
+    applyThemePresets(themeId);
     updateOverlayParams();
-    loadCatalog();
+    renderCatalogGrid();
     switchTab('tab-studio');
+    await saveUserConfig();
   }
 }
 
 /**
- * Explicit "reset to this theme's official look" action.
- * This is the ONLY place (besides a fresh install) where presets overwrite user typography.
+ * Explicit "reset to this theme's official look" action (Studio -> Customization).
+ * Berguna bila pengguna sudah mengubah font/ukuran/warna lalu ingin kembali ke preset tema aktif.
  */
 function resetThemePresets(themeId) {
   if (!confirm(`Kembalikan font, ukuran, dan warna teks ke preset resmi tema "${themeId}"?`)) return;
   applyThemePresets(themeId);
   updateOverlayParams();
-  loadCatalog();
+  renderCatalogGrid();
+  saveUserConfig();
 }
 
 async function resetAllPreferences() {
-  if (!confirm('Apakah Anda yakin ingin mereset seluruh preferensi tampilan ke setelan awal pabrik?')) return;
+  if (!confirm('Apakah Anda yakin ingin mereset seluruh preferensi tampilan (termasuk tema ke Persona 5) ke setelan awal pabrik?')) return;
 
+  if (selectTheme) {
+    if (Array.from(selectTheme.options || []).some(o => o && o.value === 'persona5')) {
+      selectTheme.value = 'persona5';
+    } else if (selectTheme.options && selectTheme.options.length > 0) {
+      selectTheme.value = selectTheme.options[0].value;
+    } else {
+      selectTheme.value = 'persona5';
+    }
+  }
+  if (selectLayout) selectLayout.value = 'vertical';
   if (inputScale) inputScale.value = 100;
   if (labelScaleVal) labelScaleVal.textContent = '100%';
   setFontSizeUI(16);
@@ -912,6 +946,7 @@ async function resetAllPreferences() {
   });
 
   updateOverlayParams();
+  renderCatalogGrid();
   await saveUserConfig();
   alert('Preferensi tampilan berhasil dikembalikan ke default pabrik.');
 }
@@ -974,6 +1009,7 @@ async function simulateEvent(preset) {
 
 async function simulateCustom() {
   const input = document.getElementById('custom-message');
+  if (!input) return;
   const val = input.value.trim();
   if (!val) return;
 
@@ -993,6 +1029,16 @@ async function simulateCustom() {
   }
 }
 
+const customMessageInput = document.getElementById('custom-message');
+if (customMessageInput && customMessageInput.addEventListener) {
+  customMessageInput.addEventListener('keydown', (e) => {
+    if (e && e.key === 'Enter') {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      simulateCustom();
+    }
+  });
+}
+
 // Theme Management & Presets (Phase 5/6)
 let installedThemesMap = new Map();
 
@@ -1001,7 +1047,20 @@ function applyThemePresets(themeId) {
   if (!themeMeta || !themeMeta.presets) return;
   const p = themeMeta.presets;
 
+  // Terapkan preset visual resmi tema (font, ukuran teks, warna teks).
+  // Arah aliran (Vertikal/Horizontal) sengaja TIDAK diubah di sini supaya
+  // layout OBS yang sudah dipilih streamer tetap terjaga saat berganti tema.
   if (p.fontFamily && selectFont) {
+    const opts = Array.from(selectFont.options || []);
+    if (!opts.some(o => o && o.value === p.fontFamily)) {
+      const fontMeta = Array.isArray(themeMeta.fonts)
+        ? themeMeta.fonts.find(f => f && f.name === p.fontFamily)
+        : null;
+      const opt = document.createElement('option');
+      opt.value = p.fontFamily;
+      opt.textContent = (fontMeta && fontMeta.label) || p.fontFamily;
+      selectFont.appendChild(opt);
+    }
     selectFont.value = p.fontFamily;
   }
   if (p.fontSize) {
@@ -1010,10 +1069,6 @@ function applyThemePresets(themeId) {
   if (p.textColor && inputColor && inputColorHex) {
     inputColor.value = p.textColor;
     inputColorHex.value = p.textColor.toUpperCase();
-  }
-  if (p.recommendedLayout && selectLayout) {
-    const norm = p.recommendedLayout.startsWith('horizontal') ? 'horizontal' : 'vertical';
-    selectLayout.value = norm;
   }
 }
 
@@ -1143,12 +1198,15 @@ async function deleteTheme(themeId, btn) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Gagal menghapus tema');
 
-    // If the deleted theme was active, fall back to the first remaining theme.
-    // Presets are applied here because the previous theme no longer exists at all.
+    // Tangkap status aktif SEBELUM loadThemes() menulis ulang selectTheme.value.
+    // Sebelumnya pengecekan dilakukan sesudah loadThemes(), sehingga kondisi
+    // `selectTheme.value === themeId` selalu false dan config/OBS tetap nyangkut
+    // di tema yang sudah dihapus.
+    const wasActive = !!(selectTheme && selectTheme.value === themeId);
     const remaining = await loadThemes();
-    if (selectTheme.value === themeId || !remaining) {
+    if (wasActive || !remaining) {
       const fallback = remaining || 'persona5';
-      selectTheme.value = fallback;
+      if (selectTheme) selectTheme.value = fallback;
       applyThemePresets(fallback);
       updateOverlayParams();
       await saveUserConfig();
@@ -1201,9 +1259,7 @@ function catalogSourceMeta(theme, installed) {
 
 // Ikon stroke kecil (seragam dengan index.html) menggantikan emoji.
 const ICON_TRASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>';
-const ICON_RESET = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>';
 const ICON_DOWNLOAD = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-const ICON_CLOCK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>';
 
 /**
  * Allowlist URL gambar pratinjau katalog (`previewImage`).
@@ -1377,9 +1433,9 @@ function catalogCardHtml(t) {
 
   let actions = '';
   if (isActive) {
-    // Tema aktif: tidak ada aksi "pakai" lagi, hanya reset preset resmi.
-    actions = `<button type="button" class="btn btn-secondary" onclick="resetThemePresets('${escapeJsAttr(t.id)}')" title="Kembalikan font, ukuran &amp; warna teks ke preset resmi tema ini">${ICON_RESET}<span>Reset Preset</span></button>`
-      + '<button type="button" class="btn btn-theme-used" disabled>Dipakai</button>';
+    // Tema aktif: memakai tema sudah otomatis menerapkan preset resminya;
+    // tombol Reset Preset tersedia satu tempat di Studio -> Customization.
+    actions = '<button type="button" class="btn btn-theme-used" disabled>Dipakai</button>';
   } else if (installed) {
     if (t.isBuiltIn !== true) {
       actions += `<button type="button" class="btn btn-danger-soft" onclick="deleteTheme('${escapeJsAttr(t.id)}', this)" title="Hapus tema beserta font bawaannya">${ICON_TRASH}<span>Hapus</span></button>`;
@@ -1413,35 +1469,7 @@ function catalogCardHtml(t) {
   `;
 }
 
-/** Kartu teaser; hanya tampil pada filter "Semua" dan tidak dihitung sebagai tema. */
-function upcomingCatalogCardHtml() {
-  return `
-    <div class="theme-card-large is-upcoming">
-      <div class="theme-banner-preview theme-banner-upcoming">
-        <div class="upcoming-icon-circle">${ICON_CLOCK}</div>
-        <div class="upcoming-banner-label">Koleksi game berikutnya</div>
-        <span class="theme-status-badge is-upcoming">Segera Hadir</span>
-      </div>
-      <div class="theme-body">
-        <div class="theme-name-row">
-          <div class="theme-name">Persona 4 Golden</div>
-        </div>
-        <div class="theme-tag-row">
-          <span class="theme-tag">Midnight Channel</span>
-          <span class="theme-tag">Yellow</span>
-        </div>
-      </div>
-      <div class="theme-card-footer">
-        <span class="theme-source-meta">Belum tersedia</span>
-        <div class="theme-card-actions">
-          <button type="button" class="btn-theme-upcoming" disabled>Segera Hadir</button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/** Counter di bar filter. Tema upcoming sengaja TIDAK ikut dihitung. */
+/** Counter di bar filter katalog. */
 function updateCatalogCounters() {
   const total = cachedCatalogThemes.length;
   const installed = cachedCatalogThemes.filter(isCatalogThemeInstalled).length;
@@ -1469,15 +1497,14 @@ function renderCatalogGrid() {
   }
 
   const cards = list.map(theme => catalogCardHtml(theme)).join('');
-  const upcoming = currentCatalogFilter === 'all' ? upcomingCatalogCardHtml() : '';
 
-  if (!cards && !upcoming) {
+  if (!cards) {
     // Kelas CSS-nya belum ada di stylesheet, jadi gaya dasar diberikan inline
     // supaya kondisi kosong tetap rapi tanpa mengubah dashboard.css.
     container.innerHTML = '<div class="catalog-empty-note" style="grid-column: 1 / -1; padding: 40px 0; text-align: center; font-size: 13px; color: var(--text-muted);">Belum ada tema pada filter ini.</div>';
     return;
   }
-  container.innerHTML = cards + upcoming;
+  container.innerHTML = cards;
 }
 
 document.querySelectorAll('.btn-catalog-filter').forEach(btn => {
@@ -1494,16 +1521,26 @@ document.querySelectorAll('.btn-catalog-filter').forEach(btn => {
 });
 
 const btnRefreshCatalog = document.getElementById('btn-refresh-catalog');
+const REFRESH_CATALOG_DEFAULT_HTML = btnRefreshCatalog ? btnRefreshCatalog.innerHTML : '';
 if (btnRefreshCatalog && btnRefreshCatalog.addEventListener) {
-  btnRefreshCatalog.addEventListener('click', () => {
-    loadCatalog();
+  btnRefreshCatalog.addEventListener('click', async () => {
+    btnRefreshCatalog.disabled = true;
+    btnRefreshCatalog.innerHTML = 'Memuat...';
+    try {
+      await loadCatalog(true);
+    } finally {
+      btnRefreshCatalog.disabled = false;
+      if (REFRESH_CATALOG_DEFAULT_HTML) btnRefreshCatalog.innerHTML = REFRESH_CATALOG_DEFAULT_HTML;
+      else btnRefreshCatalog.textContent = 'Muat Ulang';
+    }
   });
 }
 
 // Fetch Catalog and render showcase grid in Tab 2
-async function loadCatalog() {
+async function loadCatalog(forceRefresh = false) {
   try {
-    const res = await fetch('/api/catalog');
+    const url = forceRefresh ? '/api/catalog?refresh=1' : '/api/catalog';
+    const res = await fetch(url);
     const data = await res.json();
     if (!data || !Array.isArray(data.themes)) return;
 

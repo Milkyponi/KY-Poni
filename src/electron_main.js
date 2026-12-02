@@ -99,7 +99,7 @@ async function createWindow() {
     minHeight: 720,
     title: 'KY-Poni - Livestream Chat Overlay Studio',
     icon: path.join(__dirname, 'public', 'assets', 'icon.png'),
-    backgroundColor: '#0B0E14',
+    backgroundColor: '#0A090D',
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,

@@ -141,6 +141,25 @@
   transform: none;
 }
 
+/* ========================================================
+   Animasi keluar default global (v1.4.3)
+   --------------------------------------------------------
+   Memberikan fade-out halus bagi tema yang tidak mendefinisikan
+   animasi keluar sendiri (mis. persona3reload & tema katalog).
+   Sengaja TANPA !important supaya tema yang memiliki animasi
+   keluar kustom ber-!important (persona5, classic) tetap menang.
+   Durasi 0.3s wajib <= 450ms batas hardcode animateAndRemove().
+   ======================================================== */
+.chat-entry.is-exiting {
+  pointer-events: none;
+  animation: kyp-exit-fade 0.3s ease-out forwards;
+}
+
+@keyframes kyp-exit-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 /* Hormati preferensi sistem untuk gerak minimal (mis. OBS di mesin yang
    mengaktifkan reduced motion). Transisi diganti fade datar. */
 @media (prefers-reduced-motion: reduce) {

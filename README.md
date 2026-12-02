@@ -1,98 +1,95 @@
 # KY-Poni
 
-Overlay chat livestream bergaya antarmuka video game untuk OBS Studio. Berjalan lokal di komputer kamu, tanpa login, tanpa API key, tanpa langganan.
+Overlay chat YouTube Live untuk OBS Studio dengan tampilan antarmuka video game. Aplikasi ini berjalan penuh di komputer kamu pada `localhost:19840`, tanpa login Google, tanpa API key, dan tanpa server perantara.
 
 ![Studio KY-Poni](docs/screenshots/studio.png)
 
 ![Katalog tema KY-Poni](docs/screenshots/catalog.png)
 
-## Kenapa KY-Poni
+## Cara kerjanya
 
-Overlay chat yang umum dipakai memberi kotak yang bentuknya sama untuk semua streamer. KY-Poni menggantinya dengan bahasa visual dari game itu sendiri: balon dialog Persona 5, jendela percakapan Persona 3 Reload, textbox Undertale, sampai HUD Cyberpunk 2077.
+Sebagian besar overlay chat menampilkan kotak semi-transparan yang seragam. KY-Poni menggantinya dengan gaya dialog dari game: balon komik Persona 5, kotak dialog Persona 3 Reload, textbox piksel Undertale, HUD Cyberpunk 2077, kotak sidang Ace Attorney, obrolan rapat Among Us, sampai Persona 4 Golden.
 
-Yang membuatnya beda:
+Aplikasi ini membaca chat langsung lewat protokol internal YouTube (InnerTube), sehingga kuota Google Data API tidak terpakai sama sekali. Semua proses berjalan lokal di mesin kamu dan tidak mengirim data penonton ke layanan pihak ketiga.
 
-- **Tanpa login dan tanpa API key.** Chat dibaca langsung dari YouTube lewat protokol internal, jadi kuota Google Data API tidak terpakai sama sekali.
-- **Sepenuhnya lokal.** Satu proses di `localhost:19840`. Tidak ada server perantara, tidak ada data penonton yang dikirim ke mana pun.
-- **Ringan dipakai bareng game.** Aplikasi desktop kecil; tidak berebut RAM dengan game yang sedang jalan.
-- **Katalog tema terbuka.** Tema baru bisa ditambah tanpa merilis ulang aplikasi, dan kamu bisa membuat tema sendiri.
+## Pratinjau overlay
 
-## Pratinjau
-
-![Persona 5 dan Persona 3 Reload](docs/screenshots/showcase_overlay.png)
+![Pratinjau overlay Persona 5 dan Persona 3 Reload](docs/screenshots/showcase_overlay.png)
 
 | Persona 5 Phantom | Persona 3 Reload |
 | --- | --- |
-| ![Persona 5](docs/screenshots/persona5_overlay.png) | ![Persona 3 Reload](docs/screenshots/persona3reload_overlay.png) |
+| ![Overlay Persona 5](docs/screenshots/persona5_overlay.png) | ![Overlay Persona 3 Reload](docs/screenshots/persona3reload_overlay.png) |
 
-Keduanya menampilkan chat biasa, Super Chat, dan member baru sekaligus.
+Setiap tema merender pesan biasa, badge Owner/Moderator/Member, dan Super Chat dalam satu aliran.
 
-## Unduh
+## Unduh dan jalankan
 
-Ambil berkas terbaru dari halaman [Releases](https://github.com/Milkyponi/KY-Poni/releases/latest).
+Ambil rilis terbaru dari halaman [GitHub Releases](https://github.com/Milkyponi/KY-Poni/releases/latest).
 
-| Platform | Berkas | Menjalankan |
+| Platform | Berkas | Cara menjalankan |
 | --- | --- | --- |
-| Windows | `KY-Poni-<versi>.exe` | Klik dua kali. Portable, tanpa instalasi. |
-| Linux | `KY-Poni-<versi>.AppImage` | `chmod +x` lalu jalankan. |
+| Windows | `KY-Poni-<versi>.exe` | Klik dua kali berkas portable (tanpa instalasi). Bila Windows SmartScreen muncul karena biner belum bertanda tangan berbayar, pilih More info lalu Run anyway. |
+| Linux | `KY-Poni-<versi>.AppImage` | Jalankan `chmod +x KY-Poni-<versi>.AppImage` lalu buka seperti aplikasi biasa, atau pasang lewat Gear Lever. |
 
-## Pasang di OBS
+Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di dalam aplikasi.
 
-1. Buka KY-Poni, isi target kanal YouTube lalu hubungkan:
-   - **Format input yang didukung:**
-     * **Channel Handle / ID:** `@MilkyPoni` (atau tanpa @: `MilkyPoni`)
-     * **URL Lengkap Kanal:** `https://www.youtube.com/@MilkyPoni` atau `https://www.youtube.com/channel/UC...`
-     * **Link Video Livestream Langsung:** `https://www.youtube.com/watch?v=...` atau `https://youtu.be/...`
+## Pasang di OBS Studio
+
+1. Buka KY-Poni, lalu masukkan target kanal YouTube kamu di kolom koneksi dan tekan Connect (atau Enter). Format yang diterima:
+   - Handle atau nama kanal: `@MilkyPoni` atau `MilkyPoni`
+   - URL lengkap kanal: `https://www.youtube.com/@MilkyPoni` atau `https://www.youtube.com/channel/UC...`
+   - URL siaran langsung atau video: `https://www.youtube.com/watch?v=...` atau `https://youtu.be/...`
 
 > [!TIP]
-> **Kanal Tidak Terdeteksi Menggunakan Handle / Channel ID? Gunakan URL Lengkap!**
-> Jika kamu memasukkan Channel ID / Handle (misal `@NamaChannel`) namun aplikasi memunculkan status *"Kanal tidak ditemukan"* atau gagal terhubung, ini umumnya kendala dari sistem internal YouTube (misal akun/handle baru dibuat, index query handle di server YouTube sedang lambat/tertunda, atau handle mengalami desync sehingga tidak bisa di-tag).
-> 
-> **Solusinya sangat mudah:** Salin dan tempel **Link / URL Lengkap Kanal** kamu langsung dari browser bar (contoh: `https://www.youtube.com/@NamaChannel` atau `https://www.youtube.com/channel/UCxxxxxxxx`). Aplikasi akan langsung membedah halaman kanal dan menemukan siaran langsung kamu secara akurat!
+> Jika handle `@NamaChannel` gagal ditemukan karena kendala indeks YouTube (sering terjadi pada handle yang baru dibuat atau baru diganti), tempel URL lengkap kanal langsung dari address bar browser, misalnya `https://www.youtube.com/@NamaChannel` atau `https://www.youtube.com/channel/UCxxxxxxxx`.
 
-2. Atur tema, sudut layar, ukuran font, dan warna di dashboard.
-3. Salin URL dari kotak OBS Browser Source — isinya **selalu** `http://localhost:19840/overlay`.
-4. Di OBS, tambahkan source **Browser**, tempel URL tersebut.
-5. Set ukuran source ke **1000 × 1000 px**. Posisi dan skala diatur lewat OBS seperti source biasa.
+2. Pilih tema di tab Katalog, lalu atur arah aliran (Vertikal atau Horizontal), sudut layar, transisi masuk, skala, ukuran teks, font, warna, dan durasi Auto-Hide di tab Studio. Memilih tema otomatis menerapkan preset font, ukuran, dan warna resmi tema tersebut tanpa mengubah arah aliran yang sudah kamu pilih.
+3. Klik tombol Salin URL OBS di pojok kanan atas. Alamatnya selalu `http://localhost:19840/overlay`.
+4. Di OBS Studio, tambahkan source Browser baru, tempel URL tersebut, lalu atur dimensi ke `1000 x 1000 px`. Posisi dan skala akhirnya diatur langsung di kanvas OBS.
 
-**URL itu statis.** Kamu tidak perlu menyalin ulang URL ketika mengganti tema, font, warna, atau
-skala — overlay mengikuti pengaturan yang tersimpan di aplikasi. Perubahan kosmetik (skala, ukuran
-font, jenis font, warna, durasi tampil) langsung terlihat tanpa memuat ulang source. Pergantian
-tema, arah aliran, atau sudut layar akan memuat ulang overlay sendiri dalam sekejap.
+URL overlay bersifat statis. Setelah terpasang sekali di OBS, kamu tidak perlu mengganti URL saat berganti tema atau mengubah tampilan. Perubahan kosmetik (skala, ukuran teks, font, warna, transisi, Auto-Hide) diterapkan langsung tanpa memuat ulang source, sedangkan perubahan tema, arah aliran, atau sudut layar menyegarkan overlay secara otomatis. URL lama yang masih memakai query string (seperti `/overlay?theme=persona5`) tetap bekerja dan mengikuti konfigurasi aktif dari aplikasi.
 
-Kalau kamu memakai URL versi lama yang masih berisi parameter (misalnya
-`/overlay?theme=persona5`), tidak perlu panik: pengaturan dari aplikasi tetap yang dipakai,
-jadi kamu otomatis menikmati fitur ini tanpa mengubah apa pun di OBS.
+## Tema dan penyimpanan lokal
 
-Kanvas 1000 × 1000 dipakai supaya teks tidak terpotong di skala maksimal dan tumpukan chat tetap muat di skala minimal.
+Tiga tema terpasang langsung bersama aplikasi: Persona 5 Phantom, Persona 3 Reload, dan Clean Modern Minimal.
 
-## Tema
+Tema tambahan tersedia di repositori katalog [Milkyponi/ky-poni-themes](https://github.com/Milkyponi/ky-poni-themes) dan dapat diunduh langsung dari tab Katalog di dalam aplikasi:
 
-Tema bawaan: **Persona 5 Phantom**, **Persona 3 Reload**, dan **Clean Modern Minimal**. Tema tambahan (**Undertale**, **Cyberpunk 2077**) dipasang langsung dari tab Katalog Tema di dalam aplikasi.
+- Undertale Retro Box
+- Cyberpunk 2077 Night City HUD
+- Ace Attorney Courtroom
+- Among Us Meeting Chat
+- Persona 4 Golden
 
-Tema disimpan di folder data pengguna, jadi tetap ada setelah aplikasi diperbarui:
+Konfigurasi pengguna dan tema yang sudah diunduh disimpan di direktori data OS, jadi tidak hilang saat kamu mengganti berkas aplikasi ke versi yang lebih baru:
 
-- Linux: `~/.config/ky-poni/themes/`
-- Windows: `%APPDATA%\KY-Poni\themes\`
+- Linux: `~/.config/ky-poni/`
+- Windows: `%APPDATA%\KY-Poni\`
 
-## Pengembangan
+## Menjalankan dari kode sumber
 
 ```bash
 git clone https://github.com/Milkyponi/KY-Poni.git
 cd KY-Poni
 npm install
-npm start        # jendela desktop
-npm test         # suite otomatis
+npm start          # jalankan jendela desktop Electron
+npm test           # jalankan seluruh suite pengujian
 npm run build:linux
 npm run build:win
 ```
 
-## Dukung Pengembang
+Saat menjalankan pengujian otomatis, arahkan `KY_PONI_CONFIG_HOME` ke direktori sementara agar konfigurasi aplikasi asli di komputermu tidak tersentuh:
 
-Kalau KY-Poni berguna buat stream kamu, dukung pengembangannya lewat [Trakteer](https://trakteer.id/milkyponi) — trakteer kopi Poni buat menjaga tema-tema baru tetap jalan. ☕
+```bash
+KY_PONI_CONFIG_HOME=$(mktemp -d) npm test
+```
+
+## Dukung pengembangan
+
+Jika KY-Poni membantu siaran kamu, dukungan untuk pengembangan tema dan pemeliharaan aplikasi bisa disalurkan lewat [Trakteer](https://trakteer.id/milkyponi).
 
 [![Trakteer](https://img.shields.io/badge/Trakteer-milkyponi-e85d8a?logo=buymeacoffee&logoColor=white)](https://trakteer.id/milkyponi)
 
 ## Lisensi
 
-[MIT](LICENSE).
+Dirilis di bawah lisensi [MIT](LICENSE).

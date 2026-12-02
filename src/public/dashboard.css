@@ -1618,16 +1618,6 @@ select:focus {
   box-shadow: 0 0 0 1px rgba(158, 25, 93, 0.35);
 }
 
-.theme-card-large.is-upcoming {
-  background: #100F15;
-  border: 1.5px dashed var(--border-strong);
-}
-
-.theme-card-large.is-upcoming:hover {
-  transform: none;
-  box-shadow: none;
-}
-
 .theme-banner-preview {
   height: 152px;
   margin: 10px 10px 0;
@@ -1658,13 +1648,6 @@ select:focus {
 
 .theme-banner-cyberpunk {
   background: linear-gradient(180deg, #1F0C11 0%, #12070A 100%);
-}
-
-.theme-banner-upcoming {
-  background: transparent;
-  border-color: transparent;
-  flex-direction: column;
-  gap: 10px;
 }
 
 /* v1.4.1 — Preview banner asli dari katalog (previewImage).
@@ -1715,32 +1698,6 @@ select:focus {
   color: var(--text-sec);
 }
 
-.theme-status-badge.is-upcoming {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-}
-
-.upcoming-icon-circle {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-sec);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.upcoming-banner-label {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
 .theme-body {
   padding: 14px 16px 16px;
   display: flex;
@@ -1762,10 +1719,6 @@ select:focus {
   color: var(--text-main);
 }
 
-.theme-card-large.is-upcoming .theme-name {
-  color: var(--text-sec);
-}
-
 .theme-tag-row {
   display: flex;
   gap: 6px;
@@ -1780,13 +1733,6 @@ select:focus {
   background: var(--bg-input);
   color: var(--text-muted);
   border: 1px solid var(--border-subtle);
-}
-
-.theme-desc {
-  font-size: 12.5px;
-  color: var(--text-sec);
-  line-height: 1.45;
-  flex: 1;
 }
 
 .theme-card-footer {
@@ -1817,16 +1763,6 @@ select:focus {
   border: 1px solid var(--accent-border);
   color: var(--accent-text);
   padding: 7px 13px;
-  font-size: 12.5px;
-  border-radius: var(--radius-sm);
-  cursor: default;
-}
-
-.btn-theme-upcoming {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  padding: 7px 16px;
   font-size: 12.5px;
   border-radius: var(--radius-sm);
   cursor: default;

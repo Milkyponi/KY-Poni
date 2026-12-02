@@ -34,7 +34,10 @@ async function handleThemesRoutes(req, res, pathname, ctx) {
 
   if (pathname === '/api/catalog' && req.method === 'GET') {
     try {
-      const catalog = await themeManager.getCatalog();
+      const parsedUrl = new URL(req.url || pathname, 'http://localhost');
+      const refreshParam = String(parsedUrl.searchParams.get('refresh') || '').toLowerCase();
+      const forceRefresh = refreshParam === '1' || refreshParam === 'true';
+      const catalog = await themeManager.getCatalog({ forceRefresh });
       sendJson(res, 200, catalog);
     } catch (err) {
       sendError(res, 500, err.message);

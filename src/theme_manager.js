@@ -273,17 +273,19 @@ class ThemeManager {
   }
 
   /**
-   * Fetches the theme catalog (preferring remote GitHub, cached for 60s, with local fallback)
+   * Fetches the theme catalog (preferring remote GitHub, cached for 60s, with local fallback).
+   * Pass `{ forceRefresh: true }` to bypass the 60s memory cache (e.g. manual "Muat Ulang" button).
    */
-  async getCatalog() {
+  async getCatalog(options = {}) {
+    const forceRefresh = !!(options && options.forceRefresh === true);
     const installedList = this.getInstalledThemes();
     const installedMap = new Map(installedList.map((t) => [t.id, t]));
 
     let catalog = null;
     const now = Date.now();
 
-    // Check memory cache (60 seconds)
-    if (this.cachedRemoteCatalog && now - this.lastCatalogFetchTime < 60000) {
+    // Check memory cache (60 seconds), unless caller explicitly requested a fresh fetch
+    if (!forceRefresh && this.cachedRemoteCatalog && now - this.lastCatalogFetchTime < 60000) {
       catalog = JSON.parse(JSON.stringify(this.cachedRemoteCatalog));
     } else {
       try {
@@ -291,8 +293,10 @@ class ThemeManager {
         this.cachedRemoteCatalog = JSON.parse(JSON.stringify(catalog));
         this.lastCatalogFetchTime = now;
       } catch (err) {
-        // Fallback to local catalog file
-        if (fs.existsSync(this.catalogPath)) {
+        // Fallback to previously cached remote catalog or local catalog file
+        if (this.cachedRemoteCatalog) {
+          catalog = JSON.parse(JSON.stringify(this.cachedRemoteCatalog));
+        } else if (fs.existsSync(this.catalogPath)) {
           try {
             catalog = JSON.parse(fs.readFileSync(this.catalogPath, 'utf-8'));
           } catch (e) {

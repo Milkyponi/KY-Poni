@@ -317,6 +317,17 @@ check('animasi KELUAR tetap milik tema (tidak ikut dihapus)', () => {
     'persona5 kehilangan animasi keluar');
 });
 
+check('overlay_transitions.css menyediakan fallback fade-out global <= 450ms tanpa !important', () => {
+  const css = read('src/public/overlay_transitions.css');
+  const exitBlock = css.match(/\.chat-entry\.is-exiting\s*\{([^}]*)\}/);
+  assert.ok(exitBlock, 'fallback global .chat-entry.is-exiting tidak ada di overlay_transitions.css');
+  assert.ok(/kyp-exit-fade/.test(exitBlock[1]), 'fallback harus memakai keyframe kyp-exit-fade');
+  assert.ok(!/!important/.test(exitBlock[1]), 'fallback global tidak boleh !important agar animasi keluar kustom tema tetap menang');
+  const dur = exitBlock[1].match(/([0-9.]+)\s*s\b/);
+  assert.ok(dur && parseFloat(dur[1]) <= 0.45, `durasi fallback keluar harus <= 0.45s, dapat ${dur && dur[1]}`);
+  assert.ok(/@keyframes\s+kyp-exit-fade\s*\{/.test(css), 'keyframe kyp-exit-fade hilang');
+});
+
 check('lapisan transisi mendefinisikan keyframe yang dirujuk resolver', () => {
   const css = read('src/public/overlay_transitions.css');
   ['kyp-enter-pop', 'kyp-enter-slide', 'kyp-enter-zoom', 'kyp-enter-fade'].forEach(name => {
