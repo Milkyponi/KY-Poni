@@ -32,6 +32,9 @@ const DEFAULT_CONFIG = {
   // v1.3.0 - animasi MASUK chat. Wajib sinkron dengan DEFAULTS.transition di
   // src/public/overlay_settings.js dan overlay_transitions.js DEFAULT_ID.
   transition: 'pop',
+  // v1.5.0 - preset warna nama khusus Persona 3 Reload ('cyan' default | 'white').
+  // Wajib sinkron dengan DEFAULTS.nameVariant di src/public/overlay_settings.js.
+  nameVariant: 'cyan',
 };
 
 /**
@@ -39,6 +42,12 @@ const DEFAULT_CONFIG = {
  * Dipakai sanitizer di bawah; HARUS sama dengan TRANSITION_IDS di overlay_settings.js.
  */
 const TRANSITION_IDS = ['pop', 'slide-x', 'slide-y', 'zoom', 'fade'];
+
+/**
+ * Daftar tertutup varian warna nama (khusus Persona 3 Reload).
+ * HARUS sama dengan NAME_VARIANT_IDS di overlay_settings.js.
+ */
+const NAME_VARIANT_IDS = ['cyan', 'white'];
 
 /**
  * Resolves the per-platform configuration directory.
@@ -269,6 +278,13 @@ class ConfigManager {
         : undefined;
       if (v !== undefined && TRANSITION_IDS.includes(v)) out.transition = v;
     }
+    if ('nameVariant' in updates) {
+      // Daftar tertutup, berakhir sebagai atribut `data-name-variant` di kanvas overlay.
+      const v = typeof updates.nameVariant === 'string'
+        ? updates.nameVariant.trim().toLowerCase()
+        : undefined;
+      if (v !== undefined && NAME_VARIANT_IDS.includes(v)) out.nameVariant = v;
+    }
 
     return out;
   }
@@ -300,4 +316,4 @@ class ConfigManager {
   }
 }
 
-module.exports = { ConfigManager, DEFAULT_CONFIG, TRANSITION_IDS, resolveConfigDir };
+module.exports = { ConfigManager, DEFAULT_CONFIG, TRANSITION_IDS, NAME_VARIANT_IDS, resolveConfigDir };

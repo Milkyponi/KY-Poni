@@ -336,7 +336,7 @@ function bootDashboardWithPresets(config = {}) {
     }
   });
 
-  check('persona3reload/style.css memakai 9-slice cap tetap, username #FBE837 & pill Super Chat #FFE066', () => {
+  check('persona3reload/style.css memakai 9-slice cap tetap, username #03EAEE, member #00FF04 & pill Super Chat #FFE066', () => {
     const css = read('src/public/themes/persona3reload/style.css');
     const bubbleBlock = css.slice(css.indexOf('.p3r-dialogue-bubble {'), css.indexOf('}', css.indexOf('.p3r-dialogue-bubble {')) + 1);
     assert.ok(/min-height:\s*128px/.test(bubbleBlock), 'P3R bubble harus memakai min-height');
@@ -344,7 +344,8 @@ function bootDashboardWithPresets(config = {}) {
     assert.ok(css.includes('.p3r-skin-9slice'), 'P3R CSS harus mendefinisikan .p3r-skin-9slice');
     assert.ok(css.includes('width: 127px'), 'P3R left cap harus terkunci 127px');
     assert.ok(css.includes('width: 124px'), 'P3R right cap harus terkunci 124px');
-    assert.ok(css.includes('#FBE837'), 'P3R username harus memakai kuning #FBE837');
+    assert.ok(css.includes('#03EAEE'), 'P3R username harus memakai cyan #03EAEE');
+    assert.ok(css.includes('#00FF04'), 'P3R NEW MEMBER badge harus memakai hijau #00FF04');
     assert.ok(css.includes('#FFE066'), 'P3R Super Chat badge harus memakai pill emas #FFE066');
     const boxBlock = css.slice(css.indexOf('.p3r-message-box {'), css.indexOf('}', css.indexOf('.p3r-message-box {')) + 1);
     assert.ok(!/overflow:\s*hidden/.test(boxBlock), '.p3r-message-box tidak boleh memotong teks dengan overflow:hidden');

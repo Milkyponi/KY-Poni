@@ -190,6 +190,7 @@ if (btnCancelEdit) {
 
 let currentPos = 'bottom-left';
 let currentFontSize = 16;
+let currentNameVariant = 'cyan';
 let saveConfigTimeout = null;
 
 function setFontSizeUI(rawSize) {
@@ -198,6 +199,33 @@ function setFontSizeUI(rawSize) {
   document.querySelectorAll('#fsize-selector .btn-fsize').forEach(b => {
     b.classList.toggle('active', Number(b.getAttribute('data-fsize')) === currentFontSize);
   });
+}
+
+function normalizeNameVariant(rawVariant) {
+  const v = String(rawVariant || '').trim().toLowerCase();
+  return v === 'white' ? 'white' : 'cyan';
+}
+
+function setNameVariantUI(rawVariant) {
+  currentNameVariant = normalizeNameVariant(rawVariant);
+  const labelNvarVal = document.getElementById('label-nvar-val');
+  if (labelNvarVal) {
+    labelNvarVal.textContent = currentNameVariant === 'white' ? 'Putih' : 'Cyan';
+  }
+  document.querySelectorAll('#name-variant-selector .btn-nvar').forEach(b => {
+    if (!b || !b.classList) return;
+    b.classList.toggle('active', b.getAttribute('data-nvar') === currentNameVariant);
+  });
+}
+
+function syncNameVariantVisibility(themeId) {
+  const group = document.getElementById('p3r-name-variant-group');
+  if (!group) return;
+  const isP3R = String(themeId || '').trim() === 'persona3reload';
+  group.hidden = !isP3R;
+  if (group.style) {
+    group.style.display = isP3R ? '' : 'none';
+  }
 }
 
 // Boot guard: never persist during initial load. Only real user interaction may write.
@@ -217,6 +245,15 @@ document.querySelectorAll('#position-selector .btn-pos').forEach(btn => {
 document.querySelectorAll('#fsize-selector .btn-fsize').forEach(btn => {
   btn.addEventListener('click', () => {
     setFontSizeUI(btn.getAttribute('data-fsize'));
+    updateOverlayParams();
+  });
+});
+
+// Handle Persona 3 Reload Name Color Preset Buttons (Cyan / Putih)
+document.querySelectorAll('#name-variant-selector .btn-nvar').forEach(btn => {
+  if (!btn || !btn.addEventListener) return;
+  btn.addEventListener('click', () => {
+    setNameVariantUI(btn.getAttribute('data-nvar'));
     updateOverlayParams();
   });
 });
@@ -380,11 +417,13 @@ function currentLayoutValue() {
  */
 function syncStudioVisualControls() {
   try {
-    // 1) Kartu pemilih tema (kode + nama).
+    // 1) Kartu pemilih tema (kode + nama) + visibilitas kontrol khusus tema P3R.
+    const activeThemeId = selectTheme ? selectTheme.value : '';
     const pickerName = document.getElementById('theme-picker-name');
     if (pickerName) pickerName.textContent = selectedThemeName();
     const pickerCode = document.getElementById('theme-picker-code');
-    if (pickerCode) pickerCode.textContent = themeShortCode(selectTheme ? selectTheme.value : '');
+    if (pickerCode) pickerCode.textContent = themeShortCode(activeThemeId);
+    syncNameVariantVisibility(activeThemeId);
 
     // 2) Toggle arah aliran.
     const layout = currentLayoutValue();
@@ -523,6 +562,7 @@ function updateOverlayParams() {
   const fsize = String(currentFontSize || 16);
   const font = selectFont ? selectFont.value : 'OptimaNova';
   const color = inputColorHex ? inputColorHex.value.replace('#', '') : 'FFFFFF';
+  const nvar = normalizeNameVariant(currentNameVariant);
 
   // Penanda preview: iframe memakai parameter URL sebagai sumber kebenaran supaya
   // slider terasa instan tanpa menunggu simpan ke disk. Instance di OBS tidak memakai
@@ -539,6 +579,7 @@ function updateOverlayParams() {
     fade,
     keep,
     trans,
+    nvar,
   });
 
   const previewUrl = `${window.location.origin}/overlay?${params.toString()}`;
@@ -648,6 +689,7 @@ async function saveUserConfig(forceFields = null) {
     fade: inputFade ? parseInt(inputFade.value, 10) : 8,
     keep: selectKeep ? parseInt(selectKeep.value, 10) : 1,
     transition: selectTransition ? selectTransition.value : 'pop',
+    nameVariant: normalizeNameVariant(currentNameVariant),
   };
 
   // Kirim hanya yang berubah dibanding snapshot server. Tanpa snapshot (boot gagal),
@@ -766,6 +808,7 @@ async function applyConfigToUI(cfg) {
       selectTransition.value = cfg.transition;
     }
   }
+  setNameVariantUI(cfg.nameVariant || 'cyan');
 
   if (cfg.channelProfile) {
     currentChannelProfile = cfg.channelProfile;
@@ -939,6 +982,7 @@ async function resetAllPreferences() {
   if (inputFade) inputFade.value = 8;
   if (selectKeep) selectKeep.value = '1';
   if (selectTransition) selectTransition.value = 'pop';
+  setNameVariantUI('cyan');
 
   currentPos = 'bottom-left';
   document.querySelectorAll('#position-selector .btn-pos').forEach(b => {
@@ -1070,6 +1114,7 @@ function applyThemePresets(themeId) {
     inputColor.value = p.textColor;
     inputColorHex.value = p.textColor.toUpperCase();
   }
+  setNameVariantUI(p.nameVariant || 'cyan');
 }
 
 function updateFontDropdown(themes) {

@@ -1120,6 +1120,79 @@ select:focus {
   font-weight: 700;
 }
 
+/* Persona 3 Reload Name Color Preset (Cyan / Putih) */
+#p3r-name-variant-group[hidden] {
+  display: none !important;
+}
+
+.badge-theme-only {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #F29EC8;
+  background: rgba(158, 25, 93, 0.22);
+  border: 1px solid rgba(158, 25, 93, 0.55);
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+.nvar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.btn-nvar {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-sec);
+  font-family: var(--font-main);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-nvar:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.btn-nvar.active {
+  background: var(--accent);
+  border-color: var(--accent-hover);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.nvar-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.nvar-dot-cyan {
+  background: #03EAEE;
+}
+
+.nvar-dot-white {
+  background: #FFFFFF;
+}
+
 /* Color Picker + Hex + Round Swatches */
 .color-control-row {
   display: flex;

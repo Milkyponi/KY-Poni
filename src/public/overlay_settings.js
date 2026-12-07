@@ -51,6 +51,8 @@
     // bawaan (Persona 5), sehingga instalasi lama tidak terasa berubah saat fitur ini
     // masuk. Harus sinkron dengan DEFAULT_ID di overlay_transitions.js.
     transition: 'pop',
+    // v1.5.0 - preset warna nama khusus Persona 3 Reload ('cyan' | 'white').
+    nameVariant: 'cyan',
   };
 
   /** `max` tidak pernah menjadi bagian dari config pengguna; ia tetap parameter URL. */
@@ -64,6 +66,9 @@
    */
   var TRANSITION_IDS = ['pop', 'slide-x', 'slide-y', 'zoom', 'fade'];
 
+  /** Daftar tertutup preset warna nama (khusus Persona 3 Reload). */
+  var NAME_VARIANT_IDS = ['cyan', 'white'];
+
   /** Parameter URL -> key config kanonik. Nama berbeda karena URL lebih ringkas. */
   var URL_TO_CONFIG = {
     theme: 'theme',
@@ -76,6 +81,7 @@
     fade: 'fade',
     keep: 'keep',
     trans: 'transition',
+    nvar: 'nameVariant',
   };
 
   /** Perubahan pada key ini tidak bisa diterapkan tanpa membangun ulang kanvas. */
@@ -144,6 +150,12 @@
     return TRANSITION_IDS.indexOf(s) !== -1 ? s : undefined;
   }
 
+  function normNameVariant(value) {
+    if (typeof value !== 'string') return undefined;
+    var s = value.trim().toLowerCase();
+    return NAME_VARIANT_IDS.indexOf(s) !== -1 ? s : undefined;
+  }
+
   function normFont(value) {
     if (typeof value !== 'string') return undefined;
     var s = value.trim().replace(/^['"]+|['"]+$/g, '');
@@ -161,9 +173,10 @@
     fade: function (v) { return normNum(v, 0, 600); },
     keep: function (v) { return normNum(v, 0, 200); },
     transition: normTransition,
+    nameVariant: normNameVariant,
   };
 
-  var CONFIG_KEYS = ['theme', 'layout', 'pos', 'scale', 'fontSize', 'fontFamily', 'textColor', 'fade', 'keep', 'transition'];
+  var CONFIG_KEYS = ['theme', 'layout', 'pos', 'scale', 'fontSize', 'fontFamily', 'textColor', 'fade', 'keep', 'transition', 'nameVariant'];
 
   /**
    * Saring objek config (dari server, cache, atau berkas) menjadi hanya key berskema
@@ -229,6 +242,7 @@
       fade: DEFAULTS.fade,
       keep: DEFAULTS.keep,
       transition: DEFAULTS.transition,
+      nameVariant: DEFAULTS.nameVariant,
     };
 
     // Lapis config SELALU diterapkan lebih dulu. Di mode normal ia adalah lapisan
@@ -311,6 +325,7 @@
     DEFAULT_MAX: DEFAULT_MAX,
     STRUCTURAL_KEYS: STRUCTURAL_KEYS,
     TRANSITION_IDS: TRANSITION_IDS,
+    NAME_VARIANT_IDS: NAME_VARIANT_IDS,
     URL_TO_CONFIG: URL_TO_CONFIG,
     normalizeConfig: normalizeConfig,
     normalizeUrlParams: normalizeUrlParams,

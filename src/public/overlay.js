@@ -162,6 +162,17 @@
     Transitions.applyToCanvas(canvas, resolution, document.documentElement);
   }
 
+  /**
+   * Pasang atribut preset warna nama (khusus tema yang mendukung, mis. P3R).
+   * Sengaja TIDAK memicu rebuild DOM: CSS mengubah warna nama langsung di tempat
+   * tanpa reload dan tanpa memutar ulang animasi masuk balon yang sedang tampil.
+   */
+  function applyNameVariantSettings() {
+    if (!canvas) return;
+    var variant = (settings && settings.nameVariant) ? settings.nameVariant : 'cyan';
+    canvas.setAttribute('data-name-variant', variant);
+  }
+
   function applyCssVariables() {
     var root = document.documentElement;
 
@@ -192,6 +203,7 @@
     context.keep = settings.keep;
     context.max = settings.max;
     context.transition = settings.transition;
+    context.nameVariant = settings.nameVariant;
     context.isHorizontal = settings.layout === 'horizontal';
     context.isRightPos = settings.pos.indexOf('-right') !== -1;
     context.isTopPos = settings.pos.indexOf('top-') === 0;
@@ -380,16 +392,19 @@
     applyCssVariables();
     applyCanvasClasses();
     applyTransitionSettings();
+    applyNameVariantSettings();
 
     if (structural) {
       loadThemePlugin(settings.theme, function () {
         rebuildDom();
       });
     } else if (changed.length > 0) {
-      // Perubahan yang hanya menyangkut transisi masuk tidak butuh rebuild sama
-      // sekali: tidak ada inline style per pesan yang bergantung padanya. Rebuild
-      // di sini justru akan menghapus animasi balon yang sedang berjalan.
-      var cosmetic = changed.filter(function (key) { return key !== 'transition'; });
+      // Perubahan yang hanya menyangkut transisi masuk atau preset warna nama
+      // tidak butuh rebuild DOM: CSS atribut kanvas langsung menerapkannya tanpa
+      // memotong animasi balon yang sedang berjalan.
+      var cosmetic = changed.filter(function (key) {
+        return key !== 'transition' && key !== 'nameVariant';
+      });
 
       if (cosmetic.length > 0) {
         // Kosmetik: rebuild DOM agar inline style tiap pesan ikut berubah.

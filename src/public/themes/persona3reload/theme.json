@@ -10,8 +10,13 @@
     "fontFamily": "Agane",
     "fontSize": 16,
     "textColor": "#FFFFFF",
+    "nameVariant": "cyan",
     "recommendedLayout": "vertical"
   },
+  "variants": [
+    { "id": "cyan", "label": "Cyan", "color": "#03EAEE" },
+    { "id": "white", "label": "Putih", "color": "#FFFFFF" }
+  ],
   "fonts": [
     {
       "name": "Agane",
