@@ -39,10 +39,23 @@ class YouTubeChatIngest extends EventEmitter {
     // Pemantauan "menunggu live": kanal dikenal tetapi belum menyiarkan.
     this.waitPollTimer = null;
     this.waitPollInterval = options.waitPollInterval || 60000;
+    this.reconnectBaseDelayMs = Number.isFinite(options.reconnectBaseDelayMs)
+      ? Math.max(0, options.reconnectBaseDelayMs)
+      : 2000;
+    this.reconnectMaxDelayMs = Number.isFinite(options.reconnectMaxDelayMs)
+      ? Math.max(this.reconnectBaseDelayMs, options.reconnectMaxDelayMs)
+      : 15000;
     this.resolver = options.resolver || new YouTubeResolver();
 
-    // Nomor urut sesi. Dipakai untuk mengabaikan event dari sesi yang sudah digantikan.
+    // Nomor urut sesi untuk mengabaikan event dan continuation dari sesi lama.
     this.sessionToken = 0;
+
+    // Deduplikasi berbasis ID asli YouTube dalam cakupan satu liveId, berbatas memori.
+    this.maxSeenMessageIds = Number.isFinite(options.maxSeenMessageIds) && options.maxSeenMessageIds > 0
+      ? Math.floor(options.maxSeenMessageIds)
+      : 2000;
+    this.seenLiveId = null;
+    this.seenMessageIds = new Set();
   }
 
   parseTarget(input) {
@@ -51,11 +64,70 @@ class YouTubeChatIngest extends EventEmitter {
     return classify(input);
   }
 
+  clearReconnectTimer() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
 
-  async fetchChannelProfile(target) {
+  getReconnectDelay(attempt) {
+    return Math.min(
+      this.reconnectMaxDelayMs,
+      this.reconnectBaseDelayMs * Math.pow(1.5, Math.min(4, attempt))
+    );
+  }
+
+  // Invalidate token before stopping so synchronous 'end' from LiveChat.stop() is ignored.
+  invalidateActiveSession(reason) {
+    const nextToken = ++this.sessionToken;
+    if (this.liveChat) {
+      const previous = this.liveChat;
+      this.liveChat = null;
+      try {
+        previous.stop(reason);
+      } catch (e) {}
+    }
+    return nextToken;
+  }
+
+  syncDedupScope(liveId) {
+    if (!liveId) return;
+    if (this.seenLiveId !== liveId) {
+      this.seenLiveId = liveId;
+      this.seenMessageIds.clear();
+    }
+  }
+
+  isDuplicateChatItem(chatItem) {
+    if (this.activeLiveId && this.seenLiveId !== this.activeLiveId) {
+      this.syncDedupScope(this.activeLiveId);
+    }
+
+    const nativeId = (chatItem && typeof chatItem.id === 'string') ? chatItem.id.trim() : '';
+    if (!nativeId) {
+      return false;
+    }
+
+    if (this.seenMessageIds.has(nativeId)) {
+      return true;
+    }
+
+    this.seenMessageIds.add(nativeId);
+    while (this.seenMessageIds.size > this.maxSeenMessageIds) {
+      const oldest = this.seenMessageIds.values().next().value;
+      this.seenMessageIds.delete(oldest);
+    }
+    return false;
+  }
+
+  async fetchChannelProfile(target, expectedToken = null) {
     if (!this.resolver || typeof this.resolver.resolveChannelProfile !== 'function') return null;
     try {
       const res = await this.resolver.resolveChannelProfile(target);
+      if (expectedToken !== null && (expectedToken !== this.sessionToken || this.isManuallyStopped)) {
+        return null;
+      }
       if (res && res.ok && res.profile) {
         this.channelProfile = res.profile;
         if (res.profile.channelId && !this.activeChannelId) {
@@ -74,10 +146,7 @@ class YouTubeChatIngest extends EventEmitter {
     this.consecutiveErrors = 0;
     this.reconnectAttempts = 0;
     this.clearWaitPoll();
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.clearReconnectTimer();
     return this.startSession(rawTarget);
   }
 
@@ -91,28 +160,15 @@ class YouTubeChatIngest extends EventEmitter {
       );
     }
 
-    // Naikkan nomor sesi SEBELUM menghentikan sesi lama.
-    //
-    // Diuji langsung: `liveChat.stop()` memancarkan event 'end' secara SINKRON, dan itu
-    // terjadi sebelum setupListeners() untuk sesi baru dijalankan. Kalau token dinaikkan
-    // belakangan, event 'end' dari sesi lama masih dianggap sah (token-nya masih sama),
-    // sehingga log menampilkan "Siaran berakhir" setiap kali pengguna berganti target
-    // padahal siaran masih berjalan. Menaikkan token di sini membuat event tersebut basi.
-    this.sessionToken++;
-
-    if (this.liveChat) {
-      const previous = this.liveChat;
-      this.liveChat = null;
-      try { previous.stop('Restarting session'); } catch (e) {}
-    }
+    const sessionToken = this.invalidateActiveSession('Restarting session');
 
     this.status = 'connecting';
     this.currentTarget = rawTarget;
     this.emit('status_change', { status: this.status, target: this.currentTarget, profile: this.channelProfile });
 
-    // Asynchronously resolve profile metadata without blocking chat connection
-    this.fetchChannelProfile(rawTarget).then((prof) => {
-      if (prof && this.currentTarget === rawTarget) {
+    // Resolve profile metadata without blocking chat connection.
+    this.fetchChannelProfile(rawTarget, sessionToken).then((prof) => {
+      if (prof && sessionToken === this.sessionToken && !this.isManuallyStopped && this.currentTarget === rawTarget) {
         this.emit('status_change', {
           status: this.status,
           target: this.currentTarget,
@@ -126,11 +182,26 @@ class YouTubeChatIngest extends EventEmitter {
     // Bentuk legacy (/c/Nama, /user/Nama) harus diterjemahkan dulu ke identitas kanal.
     let resolvedDescriptor = descriptor;
     if (descriptor.kind === 'remote') {
-      const normalized = await this.resolver.normalize(rawTarget);
+      let normalized;
+      try {
+        normalized = await this.resolver.normalize(rawTarget);
+      } catch (err) {
+        if (sessionToken !== this.sessionToken || this.isManuallyStopped) {
+          return false;
+        }
+        this.status = 'error';
+        this.emit('status_change', { status: this.status, target: this.currentTarget, error: err.message });
+        throw err;
+      }
+
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) {
+        return false;
+      }
+
       if (!normalized.ok) {
         const err = new Error(normalized.reason || 'Kanal tidak dapat diterjemahkan.');
         this.status = 'error';
-        this.emit('status_change', { status: this.status, error: err.message });
+        this.emit('status_change', { status: this.status, target: this.currentTarget, error: err.message });
         throw err;
       }
       resolvedDescriptor = normalized.descriptor;
@@ -140,20 +211,27 @@ class YouTubeChatIngest extends EventEmitter {
     if (!liveChatTarget) {
       const err = new Error(`Target "${rawTarget}" tidak dapat dipakai untuk membaca chat.`);
       this.status = 'error';
-      this.emit('status_change', { status: this.status, error: err.message });
+      this.emit('status_change', { status: this.status, target: this.currentTarget, error: err.message });
       throw err;
     }
 
+    const chatInstance = new LiveChat(liveChatTarget);
     try {
-      this.liveChat = new LiveChat(liveChatTarget);
-      this.setupListeners(this.liveChat);
+      this.liveChat = chatInstance;
+      this.setupListeners(chatInstance, sessionToken);
 
-      const ok = await this.liveChat.start();
+      const ok = await chatInstance.start();
+
+      // Stop immediately if disconnect or a newer session happened while start() was pending.
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) {
+        try { chatInstance.stop('Stale session start'); } catch (e) {}
+        if (this.liveChat === chatInstance) this.liveChat = null;
+        return false;
+      }
+
       if (!ok) {
-        // Kanal dikenal tetapi belum menyiarkan: ini kondisi NORMAL, bukan error pengguna.
-        // Jangan lempar error dengan pesan menyesatkan; masuk mode "menunggu live"
-        // yang memeriksa ulang secara berkala.
-        const liveId = this.liveChat && this.liveChat.liveId;
+        if (this.liveChat === chatInstance) this.liveChat = null;
+        const liveId = chatInstance.liveId;
         const looksOffline = !liveId;
 
         if (looksOffline && (resolvedDescriptor.kind === 'handle' || resolvedDescriptor.kind === 'channelId')) {
@@ -169,6 +247,11 @@ class YouTubeChatIngest extends EventEmitter {
 
       return true;
     } catch (err) {
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) {
+        try { chatInstance.stop('Stale session start error'); } catch (e) {}
+        if (this.liveChat === chatInstance) this.liveChat = null;
+        return false;
+      }
       if (this.status !== 'reconnecting' && this.status !== 'waiting') {
         this.status = 'error';
         this.emit('status_change', { status: this.status, target: this.currentTarget, error: err.message });
@@ -185,6 +268,9 @@ class YouTubeChatIngest extends EventEmitter {
   enterWaitingForLive(rawTarget, descriptor) {
     this.status = 'waiting';
     this.clearWaitPoll();
+    this.clearReconnectTimer();
+    const waitToken = this.sessionToken;
+    let probeInFlight = false;
 
     const emitWaiting = (extra = {}) => {
       this.emit('status_change', {
@@ -202,14 +288,24 @@ class YouTubeChatIngest extends EventEmitter {
     console.log(`[KY-Poni YouTube] Target "${rawTarget}" dikenali tetapi belum live. Menunggu siaran...`);
 
     this.waitPollTimer = setInterval(async () => {
-      if (this.isManuallyStopped) { this.clearWaitPoll(); return; }
-      if (this.status !== 'waiting') { this.clearWaitPoll(); return; }
+      if (this.isManuallyStopped || this.status !== 'waiting' || waitToken !== this.sessionToken) {
+        this.clearWaitPoll();
+        return;
+      }
+      if (probeInFlight) return;
+      probeInFlight = true;
 
       let probe;
       try {
         probe = await this.resolver.probe(rawTarget);
       } catch (e) {
         return; // gangguan jaringan sesaat: biarkan siklus berikutnya mencoba
+      } finally {
+        probeInFlight = false;
+      }
+
+      if (this.isManuallyStopped || this.status !== 'waiting' || waitToken !== this.sessionToken) {
+        return;
       }
 
       if (probe.channelId) this.activeChannelId = probe.channelId;
@@ -220,9 +316,14 @@ class YouTubeChatIngest extends EventEmitter {
         this.status = 'connecting';
         this.emit('status_change', { status: 'connecting', target: rawTarget, liveId: probe.videoId || null });
 
+        const expectedPostStartToken = waitToken + 1;
         try {
-          await this.startSession(rawTarget);
+          const started = await this.startSession(rawTarget);
+          if (!started) return;
         } catch (err) {
+          if (this.isManuallyStopped || this.sessionToken !== expectedPostStartToken) {
+            return;
+          }
           console.warn(`[KY-Poni YouTube] Gagal menyambung setelah siaran terdeteksi: ${err.message}`);
           // Kembali ke mode menunggu, bukan mati total: streamer bisa mulai siaran kapan saja.
           this.enterWaitingForLive(rawTarget, descriptor);
@@ -253,58 +354,57 @@ class YouTubeChatIngest extends EventEmitter {
     }
   }
 
-
   triggerSelfHealingReconnect() {
     if (this.reconnectTimer || this.isManuallyStopped || !this.currentTarget) return;
+
+    this.clearWaitPoll();
+    const reconnectToken = this.invalidateActiveSession('Self-healing reconnect');
+    const targetToReconnect = this.currentTarget;
 
     this.status = 'reconnecting';
     this.emit('status_change', {
       status: this.status,
-      target: this.currentTarget,
+      target: targetToReconnect,
       liveId: this.activeLiveId,
       message: 'Sinyal terputus sebentar, memulihkan koneksi stream...'
     });
 
-    if (this.liveChat) {
-      try { this.liveChat.stop('Self-healing reconnect'); } catch (e) {}
-      this.liveChat = null;
-    }
-
-    const backoff = Math.min(15000, 2000 * Math.pow(1.5, Math.min(4, this.reconnectAttempts)));
+    const backoff = this.getReconnectDelay(this.reconnectAttempts);
     this.reconnectAttempts++;
     console.log(`[KY-Poni YouTube Anti-RTO] Reconnecting in ${(backoff / 1000).toFixed(1)}s (Attempt #${this.reconnectAttempts})...`);
 
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
-      if (this.isManuallyStopped || !this.currentTarget) return;
+      if (this.isManuallyStopped || !this.currentTarget || reconnectToken !== this.sessionToken) return;
 
+      const expectedPostStartToken = reconnectToken + 1;
       try {
-        await this.startSession(this.currentTarget);
+        const started = await this.startSession(targetToReconnect);
+        if (!started || this.isManuallyStopped || this.sessionToken !== expectedPostStartToken) {
+          return;
+        }
         this.consecutiveErrors = 0;
         this.reconnectAttempts = 0;
         console.log('[KY-Poni YouTube Anti-RTO] Reconnected successfully!');
       } catch (err) {
+        if (this.isManuallyStopped || !this.currentTarget || this.sessionToken !== expectedPostStartToken) {
+          return;
+        }
         console.warn(`[KY-Poni YouTube Anti-RTO] Reconnect failed: ${err.message}. Retrying...`);
         this.triggerSelfHealingReconnect();
       }
     }, backoff);
+
+    if (this.reconnectTimer && typeof this.reconnectTimer.unref === 'function') {
+      this.reconnectTimer.unref();
+    }
   }
 
   async disconnect() {
     this.isManuallyStopped = true;
     this.clearWaitPoll();
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.liveChat) {
-      try {
-        this.liveChat.stop('User requested disconnect');
-      } catch (e) {
-        // ignore
-      }
-      this.liveChat = null;
-    }
+    this.clearReconnectTimer();
+    this.invalidateActiveSession('User requested disconnect');
     this.status = 'idle';
     this.activeLiveId = null;
     this.activeChannelId = null;
@@ -313,15 +413,13 @@ class YouTubeChatIngest extends EventEmitter {
     this.emit('status_change', { status: this.status });
   }
 
-  setupListeners(liveChat) {
-    // Token identitas sesi. Pendekatan referensi (`this.liveChat !== liveChat`) TERBUKTI
-    // tidak cukup: saat mengganti target, referensi dilepas lebih dulu agar `stop()` aman,
-    // sehingga pada momen event 'end' dipancarkan `this.liveChat` bernilai null dan guard
-    // berbasis referensi justru meloloskan event basi. Token angka tidak punya lubang itu.
-    const sessionToken = ++this.sessionToken;
+  setupListeners(liveChat, explicitToken = null) {
+    // Numeric token guards all listeners even after this.liveChat is detached before stop().
+    const sessionToken = (typeof explicitToken === 'number') ? explicitToken : ++this.sessionToken;
 
     liveChat.on('start', (liveId) => {
-      if (sessionToken !== this.sessionToken) return; // sesi basi
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) return;
+      this.syncDedupScope(liveId);
       this.status = 'connected';
       this.activeLiveId = liveId;
       this.consecutiveErrors = 0;
@@ -337,11 +435,12 @@ class YouTubeChatIngest extends EventEmitter {
     });
 
     liveChat.on('end', (reason) => {
-      // KRITIS: event 'end' bisa datang dari sesi yang sudah digantikan. Tanpa guard ini,
-      // mengganti target memicu "siaran berakhir" pada sesi baru yang sedang sehat, dan
-      // dashboard berkedip ke mode waiting padahal chat baru mengalir normal.
       if (sessionToken !== this.sessionToken) {
         return;
+      }
+
+      if (this.liveChat === liveChat) {
+        this.liveChat = null;
       }
 
       console.log(`[KY-Poni YouTube] Live Chat ended: ${reason}`);
@@ -351,9 +450,7 @@ class YouTubeChatIngest extends EventEmitter {
         return;
       }
 
-      // Siaran selesai ≠ gangguan jaringan. Daripada berulang kali reconnect ke siaran
-      // yang sudah berakhir, masuk mode "menunggu live": aplikasi siap menyambung lagi
-      // otomatis saat streamer memulai siaran berikutnya.
+      // Siaran selesai != gangguan jaringan: masuk mode menunggu untuk kanal.
       const descriptor = this.parseTarget(this.currentTarget);
       const canWait = descriptor && (descriptor.kind === 'handle' || descriptor.kind === 'channelId');
 
@@ -368,7 +465,9 @@ class YouTubeChatIngest extends EventEmitter {
     });
 
     liveChat.on('chat', (chatItem) => {
-      // Automatic recovery when new messages arrive after transient network drops
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) return;
+
+      // Mark recovered before dedup so a replay-only poll still clears reconnecting state.
       if (this.consecutiveErrors > 0 || this.status !== 'connected') {
         this.consecutiveErrors = 0;
         this.status = 'connected';
@@ -378,17 +477,24 @@ class YouTubeChatIngest extends EventEmitter {
           liveId: this.activeLiveId,
         });
       }
+
+      if (this.isDuplicateChatItem(chatItem)) {
+        return;
+      }
+
       this.messageCount++;
       const standardized = this.standardizeChatItem(chatItem);
       this.emit('message', standardized);
     });
 
+    // Keep error listener attached so late errors from stopped sessions do not crash EventEmitter.
     liveChat.on('error', (err) => {
+      if (sessionToken !== this.sessionToken || this.isManuallyStopped) return;
+
       this.consecutiveErrors++;
       const errMsg = err?.message || String(err);
       console.warn(`[KY-Poni YouTube] Transient network/polling error (#${this.consecutiveErrors}): ${errMsg}`);
 
-      // Mark as reconnecting instead of fatal error so UI shows soft warning
       if (this.status === 'connected') {
         this.status = 'reconnecting';
         this.emit('status_change', {
@@ -399,7 +505,6 @@ class YouTubeChatIngest extends EventEmitter {
         });
       }
 
-      // If network outage or RTO persists for 4+ consecutive polling cycles (~4-8s)
       if (this.consecutiveErrors >= 4 && !this.isManuallyStopped) {
         this.triggerSelfHealingReconnect();
       }

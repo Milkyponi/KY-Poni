@@ -73,8 +73,164 @@
   var sweepTimer = null;
   var configRetryTimer = null;
   var themePluginLoadedFor = null;
+  var previewPluginReady = false;
+  var pendingPreviewTest = null;
+  var previewTestSeq = 0;
   var ws = null;
   var hasConnectedOnce = false;
+
+  var TRANSITION_SAMPLE_LABELS = {
+    pop: 'Pop Up',
+    'slide-x': 'Slide Menyamping',
+    'slide-y': 'Slide Vertikal',
+    zoom: 'Zoom In',
+    fade: 'Fade In',
+  };
+
+  function isEmbeddedPreviewContext() {
+    return Boolean(
+      isPreview &&
+      window.parent &&
+      window.parent !== window &&
+      window.location &&
+      window.location.origin &&
+      window.location.origin !== 'null'
+    );
+  }
+
+  function isPreviewReducedMotion() {
+    try {
+      return Boolean(
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function postToPreviewParent(payload) {
+    if (!isEmbeddedPreviewContext()) return;
+    try {
+      if (typeof window.parent.postMessage === 'function') {
+        window.parent.postMessage(payload, window.location.origin);
+      }
+    } catch (e) {
+      // Abaikan bila parent sudah menutup atau tidak dapat dijangkau.
+    }
+  }
+
+  function notifyPreviewReady() {
+    if (!ready || !previewPluginReady || !settings || !isEmbeddedPreviewContext()) return;
+    postToPreviewParent({
+      type: 'KYP_PREVIEW_READY',
+      transition: settings.transition,
+      pos: settings.pos,
+      theme: settings.theme,
+      reducedMotion: isPreviewReducedMotion(),
+      href: window.location.href,
+    });
+  }
+
+  function buildPreviewTransitionSample(transitionId) {
+    previewTestSeq += 1;
+    var label = TRANSITION_SAMPLE_LABELS[transitionId] || transitionId;
+    var text = 'Contoh transisi ' + label + ' (Preview saja #' + previewTestSeq + ')';
+    return {
+      id: 'preview-transition-' + previewTestSeq,
+      type: 'chat',
+      author: {
+        name: 'Preview',
+        channelId: '',
+        avatar: '',
+        badges: [],
+      },
+      rawText: text,
+      message: text,
+      timestamp: Date.now(),
+    };
+  }
+
+  function runPreviewTransitionTest(req) {
+    if (!isEmbeddedPreviewContext() || !settings) return;
+    var requested = Transitions ? Transitions.normalize(req && req.transition) : undefined;
+    if (requested && settings.transition !== requested) {
+      settings.transition = requested;
+      syncContext();
+      applyTransitionSettings();
+    }
+    var activeTransition = settings.transition;
+    var reduced = isPreviewReducedMotion();
+    var sample = buildPreviewTransitionSample(activeTransition);
+    appendChatMessage(sample);
+    postToPreviewParent({
+      type: 'KYP_PREVIEW_TRANSITION_RESULT',
+      requestId: req ? req.requestId : null,
+      transition: activeTransition,
+      pos: settings.pos,
+      reducedMotion: reduced,
+      effectiveTransition: reduced ? 'fade' : activeTransition,
+      messageId: sample.id,
+    });
+  }
+
+  function flushPendingPreviewTest() {
+    if (!ready || !previewPluginReady || !pendingPreviewTest) return;
+    var req = pendingPreviewTest;
+    pendingPreviewTest = null;
+    runPreviewTransitionTest(req);
+  }
+
+  function setupPreviewBridge() {
+    // Jalur uji transisi HANYA aktif di iframe preview milik dashboard.
+    // Instance OBS (/overlay) atau tab preview top-level tidak pernah mendaftarkan listener ini.
+    if (!isEmbeddedPreviewContext()) return;
+
+    window.addEventListener('message', function (event) {
+      if (!isEmbeddedPreviewContext()) return;
+      if (!event || event.origin !== window.location.origin) return;
+      if (event.source !== window.parent) return;
+
+      var msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'KYP_PREVIEW_PING') {
+        notifyPreviewReady();
+        return;
+      }
+
+      if (msg.type === 'KYP_PREVIEW_TEST_TRANSITION') {
+        var req = {
+          requestId: msg.requestId,
+          transition: msg.transition,
+        };
+        if (!ready || !previewPluginReady) {
+          pendingPreviewTest = req;
+          return;
+        }
+        runPreviewTransitionTest(req);
+      }
+    });
+
+    if (typeof window.matchMedia === 'function') {
+      try {
+        var mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var onMotionChange = function (ev) {
+          postToPreviewParent({
+            type: 'KYP_PREVIEW_MOTION_STATE',
+            reducedMotion: Boolean(ev && ev.matches),
+          });
+        };
+        if (mql && typeof mql.addEventListener === 'function') {
+          mql.addEventListener('change', onMotionChange);
+        } else if (mql && typeof mql.addListener === 'function') {
+          mql.addListener(onMotionChange);
+        }
+      } catch (e) {
+        // matchMedia listener opsional
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- cache
 
@@ -238,6 +394,7 @@
 
     // Plugin tema lama menggantung di window.KYPoniTheme sampai script baru selesai
     // dimuat. Dikosongkan agar tidak ada pesan yang dirender dengan tema salah.
+    previewPluginReady = false;
     window.KYPoniTheme = null;
 
     var script = document.createElement('script');
@@ -397,6 +554,9 @@
     if (structural) {
       loadThemePlugin(settings.theme, function () {
         rebuildDom();
+        previewPluginReady = true;
+        notifyPreviewReady();
+        flushPendingPreviewTest();
       });
     } else if (changed.length > 0) {
       // Perubahan yang hanya menyangkut transisi masuk atau preset warna nama
@@ -590,6 +750,8 @@
   function markReady() {
     ready = true;
     flushPending();
+    notifyPreviewReady();
+    flushPendingPreviewTest();
   }
 
   function retryConfig() {
@@ -611,6 +773,7 @@
     flow = document.getElementById('chat-flow') || canvas;
     if (!canvas || !flow) return;
 
+    setupPreviewBridge();
     sweepTimer = setInterval(sweep, 500);
 
     // Config lokal dijawab dalam hitungan milidetik. Menunggu sebentar lebih baik

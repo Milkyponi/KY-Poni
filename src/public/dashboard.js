@@ -545,6 +545,293 @@ document.querySelectorAll('#preview-bg-toggle .btn-bg-mode').forEach(btn => {
   });
 });
 
+// --- Preview-only "Coba Transisi" & Reduced-Motion Feedback --------------
+const TRANSITION_LABELS = {
+  pop: 'Pop Up',
+  'slide-x': 'Slide Menyamping',
+  'slide-y': 'Slide Vertikal',
+  zoom: 'Zoom In',
+  fade: 'Fade In',
+};
+
+const btnTestTransition = document.getElementById('btn-test-transition');
+const transitionPreviewStatus = document.getElementById('transition-preview-status');
+const transitionMotionNote = document.getElementById('transition-motion-note');
+const TEST_TRANSITION_DEFAULT_LABEL = (btnTestTransition && btnTestTransition.textContent && btnTestTransition.textContent.trim())
+  ? btnTestTransition.textContent.trim()
+  : 'Coba Transisi';
+
+let previewFrameReady = false;
+let lastPreviewUrl = '';
+let previewReadyHref = '';
+let previewReducedMotion = null;
+let transitionTestRequestSeq = 0;
+let activeTransitionRequestId = null;
+let pendingTransitionRequest = null;
+let transitionTestTimeout = null;
+
+function transitionLabel(id) {
+  return TRANSITION_LABELS[id] || String(id || 'Pop Up');
+}
+
+function detectDashboardReducedMotion() {
+  try {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+function isPreviewInReducedMotion() {
+  return previewReducedMotion !== null ? previewReducedMotion : detectDashboardReducedMotion();
+}
+
+function updateTransitionMotionNote() {
+  if (!transitionMotionNote) return;
+  const reduced = isPreviewInReducedMotion();
+  if (reduced) {
+    transitionMotionNote.textContent = 'Preview memakai gerak minimal (prefers-reduced-motion: reduce), jadi semua transisi di Preview tampil sebagai Fade In. Pilihan tetap disimpan; OBS mengikuti preferensi gerak browser OBS sendiri.';
+    transitionMotionNote.hidden = false;
+    if (transitionMotionNote.style) transitionMotionNote.style.display = 'block';
+  } else {
+    transitionMotionNote.textContent = '';
+    transitionMotionNote.hidden = true;
+    if (transitionMotionNote.style) transitionMotionNote.style.display = 'none';
+  }
+}
+
+function showTransitionPreviewStatus(text, isError = false) {
+  if (!transitionPreviewStatus) return;
+  transitionPreviewStatus.textContent = text;
+  if (transitionPreviewStatus.classList) {
+    transitionPreviewStatus.classList.toggle('is-error', Boolean(isError));
+  }
+  transitionPreviewStatus.hidden = !text;
+  if (transitionPreviewStatus.style) {
+    transitionPreviewStatus.style.display = text ? 'block' : 'none';
+  }
+}
+
+function setTestTransitionLoading(loading) {
+  if (!btnTestTransition) return;
+  btnTestTransition.disabled = Boolean(loading);
+  if (typeof btnTestTransition.setAttribute === 'function') {
+    btnTestTransition.setAttribute('aria-busy', loading ? 'true' : 'false');
+  }
+  btnTestTransition.textContent = loading ? 'Menyiapkan...' : TEST_TRANSITION_DEFAULT_LABEL;
+}
+
+function clearTransitionTestTimer() {
+  if (transitionTestTimeout) {
+    clearTimeout(transitionTestTimeout);
+    transitionTestTimeout = null;
+  }
+}
+
+function armTransitionTestTimeout() {
+  clearTransitionTestTimer();
+  transitionTestTimeout = setTimeout(() => {
+    transitionTestTimeout = null;
+    pendingTransitionRequest = null;
+    activeTransitionRequestId = null;
+    setTestTransitionLoading(false);
+    showTransitionPreviewStatus('Preview belum siap. Coba klik lagi setelah Preview selesai dimuat.', true);
+  }, 4000);
+}
+
+function previewUrlsMatch(actualHref, expectedUrl) {
+  if (!expectedUrl) return true;
+  if (!actualHref) return false;
+  if (actualHref === expectedUrl) return true;
+  if (typeof URL !== 'function') return actualHref === expectedUrl;
+  try {
+    const a = new URL(actualHref, window.location.origin);
+    const b = new URL(expectedUrl, window.location.origin);
+    if (a.origin !== b.origin || a.pathname !== b.pathname) return false;
+    const keys = ['preview', 'theme', 'layout', 'pos', 'scale', 'fsize', 'font', 'color', 'fade', 'keep', 'trans', 'nvar'];
+    return keys.every(k => (a.searchParams.get(k) || '') === (b.searchParams.get(k) || ''));
+  } catch (e) {
+    return actualHref === expectedUrl;
+  }
+}
+
+function postToPreviewFrame(payload) {
+  if (!previewFrame || !previewFrame.contentWindow || typeof previewFrame.contentWindow.postMessage !== 'function') {
+    return false;
+  }
+  try {
+    previewFrame.contentWindow.postMessage(payload, window.location.origin);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function pingPreviewFrame() {
+  postToPreviewFrame({ type: 'KYP_PREVIEW_PING' });
+}
+
+function onPreviewUrlUpdated(nextUrl, nextTransition) {
+  const changed = lastPreviewUrl !== nextUrl;
+  lastPreviewUrl = nextUrl;
+  if (!changed) return false;
+
+  previewFrameReady = false;
+  previewReadyHref = '';
+
+  if (activeTransitionRequestId !== null) {
+    activeTransitionRequestId = null;
+    if (!pendingTransitionRequest) {
+      clearTransitionTestTimer();
+      setTestTransitionLoading(false);
+    }
+  }
+
+  if (pendingTransitionRequest) {
+    pendingTransitionRequest.transition = nextTransition || (selectTransition ? selectTransition.value : 'pop');
+    pendingTransitionRequest.targetUrl = nextUrl;
+    showTransitionPreviewStatus(`Menyiapkan Preview untuk ${transitionLabel(pendingTransitionRequest.transition)}...`, false);
+    armTransitionTestTimeout();
+  }
+  return true;
+}
+
+function dispatchPreviewTransitionTest(requestId, transition) {
+  activeTransitionRequestId = requestId;
+  const sent = postToPreviewFrame({
+    type: 'KYP_PREVIEW_TEST_TRANSITION',
+    requestId,
+    transition,
+  });
+  if (!sent) {
+    activeTransitionRequestId = null;
+    clearTransitionTestTimer();
+    setTestTransitionLoading(false);
+    showTransitionPreviewStatus('Preview belum siap. Coba klik lagi setelah Preview selesai dimuat.', true);
+    return false;
+  }
+  armTransitionTestTimeout();
+  return true;
+}
+
+function triggerPreviewTransitionTest() {
+  const transition = selectTransition ? selectTransition.value : 'pop';
+  const label = transitionLabel(transition);
+
+  if (!previewFrame || !previewFrame.contentWindow || typeof previewFrame.contentWindow.postMessage !== 'function') {
+    showTransitionPreviewStatus('Preview belum siap. Coba klik lagi setelah Preview selesai dimuat.', true);
+    return;
+  }
+
+  transitionTestRequestSeq += 1;
+  const requestId = transitionTestRequestSeq;
+
+  const isLatestFrameReady = previewFrameReady && previewUrlsMatch(previewReadyHref, lastPreviewUrl);
+  if (isLatestFrameReady) {
+    pendingTransitionRequest = null;
+    dispatchPreviewTransitionTest(requestId, transition);
+    return;
+  }
+
+  pendingTransitionRequest = {
+    requestId,
+    transition,
+    targetUrl: lastPreviewUrl,
+  };
+  setTestTransitionLoading(true);
+  showTransitionPreviewStatus(`Menyiapkan Preview untuk ${label}...`, false);
+  armTransitionTestTimeout();
+  pingPreviewFrame();
+}
+
+if (btnTestTransition && btnTestTransition.addEventListener) {
+  btnTestTransition.addEventListener('click', triggerPreviewTransitionTest);
+}
+
+if (previewFrame && previewFrame.addEventListener) {
+  previewFrame.addEventListener('load', pingPreviewFrame);
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('message', (event) => {
+    if (!event || event.origin !== window.location.origin) return;
+    if (!previewFrame || !previewFrame.contentWindow || event.source !== previewFrame.contentWindow) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'KYP_PREVIEW_MOTION_STATE') {
+      if (typeof data.reducedMotion === 'boolean') {
+        previewReducedMotion = data.reducedMotion;
+        updateTransitionMotionNote();
+      }
+      return;
+    }
+
+    if (data.type === 'KYP_PREVIEW_READY') {
+      if (lastPreviewUrl && typeof data.href === 'string' && !previewUrlsMatch(data.href, lastPreviewUrl)) {
+        return;
+      }
+      previewFrameReady = true;
+      previewReadyHref = data.href || lastPreviewUrl;
+      if (typeof data.reducedMotion === 'boolean') {
+        previewReducedMotion = data.reducedMotion;
+        updateTransitionMotionNote();
+      }
+      if (pendingTransitionRequest) {
+        const queued = pendingTransitionRequest;
+        pendingTransitionRequest = null;
+        const latestTransition = selectTransition ? selectTransition.value : queued.transition;
+        dispatchPreviewTransitionTest(queued.requestId, latestTransition);
+      }
+      return;
+    }
+
+    if (data.type === 'KYP_PREVIEW_TRANSITION_RESULT') {
+      if (typeof data.reducedMotion === 'boolean') {
+        previewReducedMotion = data.reducedMotion;
+        updateTransitionMotionNote();
+      }
+      if (activeTransitionRequestId !== null && data.requestId !== activeTransitionRequestId) {
+        return;
+      }
+      clearTransitionTestTimer();
+      activeTransitionRequestId = null;
+      setTestTransitionLoading(false);
+
+      const label = transitionLabel(data.transition);
+      if (data.reducedMotion) {
+        showTransitionPreviewStatus(`Preview saja: ${label} tampil sebagai Fade In (gerak minimal Preview, bukan OBS).`, false);
+      } else {
+        showTransitionPreviewStatus(`Preview saja: contoh ${label} diputar (tidak dikirim ke OBS).`, false);
+      }
+    }
+  });
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  try {
+    const motionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onDashboardMotionChange = (ev) => {
+      previewReducedMotion = Boolean(ev && ev.matches);
+      updateTransitionMotionNote();
+    };
+    if (motionMql && typeof motionMql.addEventListener === 'function') {
+      motionMql.addEventListener('change', onDashboardMotionChange);
+    } else if (motionMql && typeof motionMql.addListener === 'function') {
+      motionMql.addListener(onDashboardMotionChange);
+    }
+  } catch (e) {
+    // Abaikan bila matchMedia tidak mendukung listener di lingkungan uji
+  }
+}
+
+updateTransitionMotionNote();
+pingPreviewFrame();
+
 // Update OBS URL & Live Preview Frame
 // NOTE: this function renders state. Persisting is a separate concern — see scheduleSave().
 function updateOverlayParams() {
@@ -587,7 +874,9 @@ function updateOverlayParams() {
   // URL yang disalin ke OBS SELALU statis. Preferensi sudah tinggal di config server,
   // jadi pengguna tidak perlu lagi memperbarui URL setiap kali mengganti tema.
   obsUrlInput.value = STATIC_OVERLAY_URL;
-  previewFrame.src = previewUrl;
+  if (onPreviewUrlUpdated(previewUrl, trans) || previewFrame.src !== previewUrl) {
+    previewFrame.src = previewUrl;
+  }
 
   const obsDimTip = document.getElementById('obs-dim-tip');
   if (previewResolution) {
