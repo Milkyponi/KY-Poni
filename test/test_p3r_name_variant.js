@@ -272,7 +272,7 @@ function loadDashboardVM() {
       if (String(url).includes('/api/config') && opts.method === 'POST') {
         const body = JSON.parse(opts.body);
         savedPayloads.push(body);
-        return { ok: true, json: async () => ({ status: 'ok', config: body }) };
+        return { ok: true, json: async () => ({ success: true, config: { ...DEFAULT_CONFIG, ...body } }) };
       }
       if (String(url).includes('/api/config')) {
         return { ok: true, json: async () => ({ ...DEFAULT_CONFIG }) };
@@ -309,7 +309,8 @@ function loadDashboardVM() {
 
   const src = read('src/public/dashboard.js');
   // Prevent auto-boot side effects at EOF so we can drive state cleanly
-  const cut = src.indexOf('// Load initial saved configuration and installed themes');
+  const cut = src.indexOf('// Startup Initialization');
+  assert.notStrictEqual(cut, -1, 'isolasi startup dashboard');
   const scriptSrc = cut !== -1 ? src.slice(0, cut) : src;
   vm.runInNewContext(scriptSrc + `
     ;globalThis.__test = {
@@ -322,6 +323,7 @@ function loadDashboardVM() {
       setLastKnown: (c) => { lastKnownConfig = c; },
       setInstalledTheme: (id, meta) => { installedThemesMap.set(id, meta); },
       getCurrentNameVariant: () => currentNameVariant,
+      waitForSave: () => saveQueue,
     };
   `, sandbox);
 
@@ -362,11 +364,14 @@ function loadDashboardVM() {
     h.btnWhite.click();
     assert.strictEqual(h.sandbox.__test.getCurrentNameVariant(), 'white');
     assert.ok(h.previewFrame.src.includes('nvar=white'), 'preview URL harus langsung berganti ke nvar=white');
+    await h.sandbox.__test.waitForSave();
     assert.ok(h.savedPayloads.some(p => p.nameVariant === 'white'), 'harus menyimpan diff nameVariant: white ke /api/config');
 
     // Reset ke Preset Tema mengembalikan ke Cyan
     h.savedPayloads.length = 0;
     h.sandbox.__test.resetThemePresets('persona3reload');
+    await h.sandbox.__test.waitForSave();
+    assert.ok(h.savedPayloads.some(p => p.nameVariant === 'cyan'), 'reset menyimpan varian cyan');
     assert.strictEqual(h.sandbox.__test.getCurrentNameVariant(), 'cyan');
     assert.strictEqual(h.labelNvarVal.textContent, 'Cyan');
     assert.ok(h.previewFrame.src.includes('nvar=cyan'), 'setelah reset preset, preview URL harus kembali ke nvar=cyan');

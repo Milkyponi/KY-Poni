@@ -163,6 +163,11 @@ class YouTubeChatIngest extends EventEmitter {
     const sessionToken = this.invalidateActiveSession('Restarting session');
 
     this.status = 'connecting';
+    if (this.currentTarget !== rawTarget) {
+      this.channelProfile = null;
+      this.activeChannelId = null;
+      this.activeLiveId = null;
+    }
     this.currentTarget = rawTarget;
     this.emit('status_change', { status: this.status, target: this.currentTarget, profile: this.channelProfile });
 

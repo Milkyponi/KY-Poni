@@ -67,6 +67,22 @@ async function withRequestStubs(stubs, fn) {
 }
 
 async function runTests() {
+  await checkAsync('ganti target tidak membawa profil atau ID siaran dari kanal lama', async () => {
+    const yt = new YouTubeChatIngest({ resolver: stubProfileResolver() });
+    yt.currentTarget = '@old';
+    yt.channelProfile = { handle: '@old' };
+    yt.activeLiveId = VID_A;
+    yt.activeChannelId = CH_A;
+    const events = [];
+    yt.on('status_change', event => events.push(event));
+    // Legacy URL memakai resolver tiruan yang gagal sebelum memulai LiveChat.
+    await assert.rejects(yt.connect('https://www.youtube.com/c/NewChannel'), /not stubbed/);
+    assert.strictEqual(events[0].profile, null);
+    assert.strictEqual(yt.channelProfile, null);
+    assert.strictEqual(yt.activeLiveId, null);
+    assert.strictEqual(yt.activeChannelId, null);
+  });
+
   await checkAsync('video URL: single recovery timer, overlapping polls deduped, replay dedup, new initial-batch kept', async () => {
     let livePageCalls = 0;
     let chatCalls = 0;
@@ -451,7 +467,12 @@ async function runTests() {
           yt.liveChat.emit('error', new Error('drop A'));
         }
         // Wait until the reconnect attempt actually enters pendingRetryPage.
-        await retryEntered.promise;
+        // Timer reconnect memakai unref(). Tanpa batas waktu aktif, proses Node
+        // bisa berhenti dengan exit 0 sebelum tes ini selesai.
+        await Promise.race([
+          retryEntered.promise,
+          wait(2000).then(() => { throw new Error('Reconnect tidak dijalankan'); }),
+        ]);
 
         // User switches to VID_B while VID_A retry is still awaiting fetchLivePage.
         await yt.connect(`https://youtu.be/${VID_B}`);

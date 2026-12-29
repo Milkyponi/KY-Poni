@@ -180,6 +180,9 @@ function loadOverlayVM(opts = {}) {
   const isEmbedded = opts.embedded !== undefined ? opts.embedded : true;
   const reducedMotionCtrl = makeMatchMediaStub(Boolean(opts.reducedMotion));
 
+  const body = makeEl('body');
+  const timers = [];
+  let socket;
   const canvas = makeEl('chat-canvas');
   const flow = makeEl('chat-flow');
   const head = makeEl('head');
@@ -236,6 +239,7 @@ function loadOverlayVM(opts = {}) {
   sandboxWindow.self = sandboxWindow;
 
   const doc = {
+    body,
     documentElement: rootEl,
     head: {
       appendChild(script) {
@@ -265,6 +269,7 @@ function loadOverlayVM(opts = {}) {
 
   class FakeWS {
     constructor() {
+      socket = this;
       Promise.resolve().then(() => {
         if (typeof this.onopen === 'function') this.onopen();
       });
@@ -277,7 +282,7 @@ function loadOverlayVM(opts = {}) {
     console: { log() {}, warn() {}, error() {} },
     URLSearchParams,
     Date,
-    setTimeout: () => 1,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }),
     clearTimeout: () => {},
     setInterval: () => 1,
     clearInterval: () => {},
@@ -299,6 +304,9 @@ function loadOverlayVM(opts = {}) {
   vm.runInNewContext(src, sandbox, { filename: 'overlay.js' });
 
   return {
+    body,
+    timers,
+    receive: event => socket.onmessage({ data: JSON.stringify(event) }),
     canvas,
     flow,
     rootEl,
@@ -383,6 +391,7 @@ function loadDashboardVM(opts = {}) {
   const transitionMotionNote = makeEl('transition-motion-note', { hidden: true });
 
   const elements = new Map([
+    ['custom-message', makeEl('custom-message')],
     ['select-theme', selectTheme],
     ['select-layout', selectLayout],
     ['select-font', selectFont],
@@ -562,6 +571,62 @@ check('dashboard.css mendefinisikan gaya tombol Coba Transisi, [hidden], dan :fo
 // ===========================================================================
 
 (async () => {
+  await checkAsync('Batal uji OBS tidak menyiarkan penanda', async () => {
+    const h = loadDashboardVM();
+    h.sandbox.confirm = () => false;
+    h.sandbox.testObs({});
+    assert.strictEqual(h.fetchCalls.filter(r => r.url === '/api/test-overlay').length, 0);
+  });
+
+  await checkAsync('Simulator: lima preset dan Enter hanya menuju iframe, draf aman sampai diterima', async () => {
+    const h = loadDashboardVM();
+    const preview = loadOverlayVM();
+    await preview.flushMicrotasks();
+    const reply = data => h.dispatchWindowMessage({ origin: h.origin, source: h.iframeWindow, data });
+    reply({ type: 'KYP_PREVIEW_READY' });
+    for (const preset of ['chat_ryuji', 'chat_morgana', 'chat_makoto', 'member_ann', 'superchat_50k']) {
+      await h.sandbox.simulateEvent(preset);
+    }
+    const input = h.sandbox.document.getElementById('custom-message');
+    input.value = '<img> & tes';
+    input.dispatch('keydown', { key: 'Enter' });
+    assert.strictEqual(h.fetchCalls.length, 0);
+    assert.strictEqual(input.value, '<img> & tes');
+    const samples = h.postedToIframe.filter(m => m.data.type === 'KYP_PREVIEW_SAMPLE');
+    assert.strictEqual(samples.length, 6);
+    assert.strictEqual(samples[4].data.item.superchat.amount, 'Rp 50.000');
+    assert.strictEqual(samples[5].data.item.message, '&lt;img&gt; &amp; tes');
+    for (const {data, targetOrigin} of samples) {
+      assert.strictEqual(targetOrigin, h.origin);
+      preview.dispatchMessage({ origin: h.origin, source: preview.parentWindow, data });
+    }
+    assert.strictEqual(preview.flow.children.length, 6);
+    reply(preview.parentMessages.at(-1).data);
+    assert.strictEqual(input.value, '');
+    input.value = 'pertama';
+    h.sandbox.simulateCustom();
+    input.value = 'draf berikut';
+    preview.dispatchMessage({ origin: h.origin, source: preview.parentWindow, data: h.postedToIframe.at(-1).data });
+    reply(preview.parentMessages.at(-1).data);
+    assert.strictEqual(input.value, 'draf berikut');
+  });
+
+  await checkAsync('Uji OBS: TES hilang walau Tahan Chat aktif, pesan asli tetap utuh', async () => {
+    const obs = loadOverlayVM({ search: '?keep=1&fade=0', embedded: false });
+    const preview = loadOverlayVM();
+    await Promise.all([obs.flushMicrotasks(), preview.flushMicrotasks()]);
+    obs.receive({ type: 'CHAT_MESSAGE', data: { id: 'real', author: { name: 'A' }, message: 'Halo' } });
+    const live = obs.flow.children[0];
+    assert.ok(live);
+    for (const page of [preview, obs]) page.receive({ type: 'OVERLAY_TEST' });
+    assert.strictEqual(preview.body.children.length, 0);
+    assert.match(obs.body.children[0]?.textContent || '', /TES/);
+    assert.deepStrictEqual(obs.flow.children, [live]);
+    obs.timers.filter(timer => timer.ms <= 5000).forEach(timer => timer.fn());
+    assert.strictEqual(obs.body.children.length, 0);
+    assert.deepStrictEqual(obs.flow.children, [live]);
+  });
+
   await checkAsync('overlay.js: OBS polos (/overlay) TIDAK mendaftarkan bridge preview dan mengabaikan postMessage', async () => {
     const h = loadOverlayVM({ search: '', embedded: false });
     await h.flushMicrotasks();

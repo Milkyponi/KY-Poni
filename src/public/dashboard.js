@@ -76,9 +76,9 @@ const inputColor = document.getElementById('input-color');
 const inputColorHex = document.getElementById('input-color-hex');
 
 const FONT_SIZE_PRESETS = [
-  { value: 14, label: 'Small' },
-  { value: 16, label: 'Medium' },
-  { value: 20, label: 'Large' },
+  { value: 14, label: 'Kecil' },
+  { value: 16, label: 'Sedang' },
+  { value: 20, label: 'Besar' },
 ];
 
 function snapFontSizePreset(rawSize) {
@@ -118,6 +118,8 @@ const btnEditTarget = document.getElementById('btn-edit-target');
 const btnCancelEdit = document.getElementById('btn-cancel-edit');
 
 let currentChannelProfile = null;
+let currentTarget = '';
+let targetConfirmed = false;
 
 // UI edit lock.
 //
@@ -166,7 +168,8 @@ function showTargetInputForm(allowCancel = true, markEditing = true) {
   if (markEditing) isEditingTarget = true;
   if (ytProfileView) ytProfileView.style.display = 'none';
   if (ytInputView) ytInputView.style.display = 'block';
-  if (btnCancelEdit) btnCancelEdit.style.display = (allowCancel && currentChannelProfile) ? 'inline-flex' : 'none';
+  if (btnConnect) btnConnect.style.display = 'inline-flex';
+  if (btnCancelEdit) btnCancelEdit.style.display = (allowCancel && currentTarget) ? 'inline-flex' : 'none';
   if (ytTargetInput) ytTargetInput.focus();
 }
 
@@ -179,12 +182,8 @@ if (btnEditTarget) {
 if (btnCancelEdit) {
   btnCancelEdit.addEventListener('click', () => {
     isEditingTarget = false;
-    if (currentChannelProfile) {
-      renderChannelProfile(currentChannelProfile, ytTargetInput ? ytTargetInput.value.trim() : '');
-    } else {
-      // Tidak ada profil tersimpan: keluar dari mode edit tanpa mengklaim ada kartu profil.
-      renderChannelProfile(null, ytTargetInput ? ytTargetInput.value.trim() : '');
-    }
+    ytTargetInput.value = currentTarget;
+    renderChannelProfile(currentChannelProfile, currentTarget);
   });
 }
 
@@ -402,8 +401,8 @@ function selectedFontShortName() {
 function fadeSummaryLabel() {
   const raw = inputFade ? String(inputFade.value).trim() : '8';
   const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 'Auto-Hide Off';
-  return `Auto-Hide ${n} dtk`;
+  if (!Number.isFinite(n) || n <= 0) return 'Tanpa batas waktu';
+  return `${n} dtk`;
 }
 
 function currentLayoutValue() {
@@ -437,7 +436,7 @@ function syncStudioVisualControls() {
     const labelPosVal = document.getElementById('label-pos-val');
     if (labelPosVal) labelPosVal.textContent = posLabel;
     const anchorBadge = document.getElementById('preview-anchor-badge');
-    if (anchorBadge) anchorBadge.textContent = `Anchor: ${posLabel}`;
+    if (anchorBadge) anchorBadge.textContent = posLabel;
 
     // 4) Swatch warna aktif mengikuti hex yang sedang dipakai.
     const hex = String(inputColorHex && inputColorHex.value ? inputColorHex.value : '').trim().toUpperCase();
@@ -450,6 +449,17 @@ function syncStudioVisualControls() {
     // 5) Kotak ringkasan di kedua sub-tab.
     const scaleVal = inputScale ? inputScale.value : '100';
     const summaryCustom = document.getElementById('summary-custom-text');
+    const timerHint = document.getElementById('timer-hint');
+    if (timerHint && inputFade && selectKeep) {
+      const seconds = Number(inputFade.value);
+      const count = Number(selectKeep.value);
+      selectKeep.disabled = seconds === 0;
+      timerHint.textContent = seconds === 0
+        ? 'Durasi 0 detik mematikan timer. Pesan baru tetap bisa menggeser pesan lama.'
+        : count === 0
+          ? `Setiap pesan hilang setelah ${seconds} detik.`
+          : `Pesan lama hilang setelah ${seconds} detik. ${count} pesan terakhir tetap tampil.`;
+    }
     if (summaryCustom) {
       summaryCustom.textContent = `${fontSizePresetLabel(currentFontSize)} · ${selectedFontShortName()} · ${fadeSummaryLabel()}`;
     }
@@ -790,6 +800,12 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
       return;
     }
 
+    if (data.type === 'KYP_PREVIEW_SAMPLE_SHOWN' && pendingCustom && pendingCustom.id === data.id) {
+      if (customMessageInput.value === pendingCustom.value) customMessageInput.value = '';
+      pendingCustom = null;
+      return;
+    }
+
     if (data.type === 'KYP_PREVIEW_TRANSITION_RESULT') {
       if (typeof data.reducedMotion === 'boolean') {
         previewReducedMotion = data.reducedMotion;
@@ -880,8 +896,8 @@ function updateOverlayParams() {
 
   const obsDimTip = document.getElementById('obs-dim-tip');
   if (previewResolution) {
-    const layoutLabel = layout === 'horizontal' ? 'Horizontal Ticker' : 'Vertical Stack';
-    previewResolution.textContent = `1000 x 1000 px (${layoutLabel}) [${currentPos.toUpperCase()}]`;
+    const layoutLabel = layout === 'horizontal' ? 'Horizontal' : 'Vertikal';
+    previewResolution.textContent = `1000 × 1000 px · ${layoutLabel}`;
   }
   if (obsDimTip) {
     obsDimTip.textContent = `Browser Source OBS: Width 1000 x Height 1000 px`;
@@ -905,6 +921,7 @@ function updateOverlayParams() {
  */
 function scheduleSave() {
   if (isBootstrapping) return;
+  showSaveState('Menunggu simpan…');
   if (saveConfigTimeout) clearTimeout(saveConfigTimeout);
   saveConfigTimeout = setTimeout(saveUserConfig, 500);
 }
@@ -921,13 +938,11 @@ selectLayout.addEventListener('change', updateOverlayParams);
 if (inputFade) inputFade.addEventListener('input', updateOverlayParams);
 if (selectKeep) selectKeep.addEventListener('change', updateOverlayParams);
 if (selectTransition) selectTransition.addEventListener('change', updateOverlayParams);
-// The channel handle used to be persisted only as a side effect of touching another control.
-// Give it its own (debounced) save so typing a handle alone survives a restart.
+// Draf hanya ada di form sampai server menerima permintaan koneksi.
 if (ytTargetInput) {
   ytTargetInput.addEventListener('input', () => {
-    if (isBootstrapping) return;
-    if (saveConfigTimeout) clearTimeout(saveConfigTimeout);
-    saveConfigTimeout = setTimeout(saveUserConfig, 500);
+    isEditingTarget = true;
+    if (currentTarget && !targetConfirmed) btnConnect.innerHTML = CONNECT_DEFAULT_HTML;
   });
   ytTargetInput.addEventListener('keydown', (e) => {
     if (e && e.key === 'Enter' && btnConnect && !btnConnect.disabled) {
@@ -951,8 +966,26 @@ if (ytTargetInput) {
 // `lastKnownConfig` adalah snapshot terakhir yang diketahui benar (dari server). Field yang
 // nilainya masih sama dengan snapshot tidak ikut dikirim, sehingga tidak mungkin menimpa.
 let lastKnownConfig = null;
+let saveQueue = Promise.resolve();
+let saveRevision = 0;
+// Respons bisa hilang setelah server menulis berkas. Kirim ulang hanya
+// kolom yang belum terkonfirmasi, sekalipun nilainya kembali seperti semula.
+const unconfirmed = new Set();
+const saveStatus = document.getElementById('save-status');
+const retrySave = document.getElementById('retry-save');
 
-async function saveUserConfig(forceFields = null) {
+function showSaveState(text, failed = false) {
+  if (saveStatus) saveStatus.textContent = text;
+  if (retrySave) retrySave.hidden = !failed;
+}
+
+if (retrySave) retrySave.addEventListener('click', () => {
+  if (isBootstrapping) window.location.reload();
+  else saveUserConfig();
+});
+
+async function saveUserConfig() {
+  if (isBootstrapping || !lastKnownConfig) return false;
   if (saveConfigTimeout) {
     clearTimeout(saveConfigTimeout);
     saveConfigTimeout = null;
@@ -966,7 +999,8 @@ async function saveUserConfig(forceFields = null) {
   }
 
   const current = {
-    target: ytTargetInput ? ytTargetInput.value.trim() : '@MilkyPoni',
+    target: currentTarget,
+    targetConfirmed,
     channelProfile: currentChannelProfile,
     theme: selectTheme ? selectTheme.value : 'persona5',
     layout: layoutVal,
@@ -981,45 +1015,44 @@ async function saveUserConfig(forceFields = null) {
     nameVariant: normalizeNameVariant(currentNameVariant),
   };
 
-  // Kirim hanya yang berubah dibanding snapshot server. Tanpa snapshot (boot gagal),
-  // tolak menyimpan sama sekali — lebih baik tidak menyimpan daripada menimpa.
-  let payload = current;
-  if (Array.isArray(forceFields)) {
-    payload = {};
-    for (const key of forceFields) {
-      if (key in current) payload[key] = current[key];
-    }
-  } else if (lastKnownConfig) {
-    payload = {};
-    for (const key of Object.keys(current)) {
-      if (key === 'channelProfile') {
-        const currStr = JSON.stringify(current[key] || null);
-        const lastStr = JSON.stringify(lastKnownConfig[key] || null);
-        if (currStr !== lastStr) payload[key] = current[key];
-      } else if (current[key] !== lastKnownConfig[key]) {
-        payload[key] = current[key];
-      }
-    }
-  } else {
-    console.warn('[KY-Poni] Simpan dilewati: konfigurasi acuan belum termuat.');
-    return;
+  // Ambil nilai saat pengguna mengubah kontrol, tetapi hitung selisih setelah
+  // respons sebelumnya. Menggeser 100 -> 120 -> 100 pun harus tersimpan berurutan.
+  const revision = ++saveRevision;
+  showSaveState('Menyimpan…');
+  saveQueue = saveQueue.then(() => persistChanges(current)).catch(error => {
+    console.warn('Gagal menyimpan setelan:', error);
+    return false;
+  });
+  const ok = await saveQueue;
+  if (revision === saveRevision && !saveConfigTimeout) {
+    showSaveState(ok ? 'Tersimpan' : 'Gagal simpan', !ok);
+  }
+  return ok;
+}
+
+async function persistChanges(current) {
+  const payload = {};
+  for (const [key, value] of Object.entries(current)) {
+    const changed = key === 'channelProfile'
+      ? JSON.stringify(value || null) !== JSON.stringify(lastKnownConfig[key] || null)
+      : value !== lastKnownConfig[key];
+    if (changed || unconfirmed.has(key)) payload[key] = value;
   }
 
-  if (Object.keys(payload).length === 0) return; // tidak ada perubahan nyata
-
-  try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const saved = await res.json();
-      if (saved && saved.config) lastKnownConfig = { ...saved.config };
-    }
-  } catch (e) {
-    console.warn('Gagal menyimpan config lokal:', e);
-  }
+  if (Object.keys(payload).length === 0) return true;
+  for (const key of Object.keys(payload)) unconfirmed.add(key);
+  const res = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {}),
+  });
+  if (!res.ok) return false;
+  const saved = await res.json();
+  if (!saved?.success || !saved.config) return false;
+  lastKnownConfig = { ...saved.config };
+  unconfirmed.clear();
+  return Object.keys(payload).every(key => key === 'channelProfile' || lastKnownConfig[key] === payload[key]);
 }
 
 // Load Saved Configuration on Startup
@@ -1046,7 +1079,10 @@ async function loadSavedConfig() {
 async function applyConfigToUI(cfg) {
   if (!cfg) return;
 
-  if (cfg.target && ytTargetInput) ytTargetInput.value = cfg.target;
+  currentTarget = cfg.target || '';
+  targetConfirmed = !!currentTarget && cfg.targetConfirmed !== false;
+  currentChannelProfile = cfg.channelProfile || null;
+  if (ytTargetInput) ytTargetInput.value = currentTarget;
   if (cfg.theme && selectTheme) {
     // Only assign when the option genuinely exists; keeps the current selection otherwise.
     if (Array.from(selectTheme.options).some(o => o.value === cfg.theme)) {
@@ -1099,12 +1135,10 @@ async function applyConfigToUI(cfg) {
   }
   setNameVariantUI(cfg.nameVariant || 'cyan');
 
-  if (cfg.channelProfile) {
-    currentChannelProfile = cfg.channelProfile;
-    renderChannelProfile(cfg.channelProfile, cfg.target);
-  } else if (cfg.target && cfg.target !== '@MilkyPoni') {
-    renderChannelProfile(null, cfg.target);
+  if (targetConfirmed) {
+    renderChannelProfile(currentChannelProfile, currentTarget);
   } else {
+    if (currentTarget) btnConnect.textContent = 'Hubungkan ulang';
     // Belum ada target tersimpan: form kosong adalah keadaan diam, bukan sesi edit.
     // Jangan pasang kunci supaya autoconnect tetap boleh menggambar kartu profil.
     showTargetInputForm(false, false);
@@ -1146,6 +1180,8 @@ btnConnect.addEventListener('click', async () => {
   }
 
   btnConnect.disabled = true;
+  ytTargetInput.disabled = true;
+  if (btnCancelEdit) btnCancelEdit.disabled = true;
   btnConnect.innerHTML = 'Menghubungkan...';
   setUIStatus('connecting', `Menghubungkan ke ${target}...`);
 
@@ -1161,12 +1197,11 @@ btnConnect.addEventListener('click', async () => {
     // Koneksi berhasil = niat mengedit sudah selesai. Lepas kunci sebelum render supaya
     // kartu profil tidak bisa tertahan di form input bila render melempar error.
     isEditingTarget = false;
-    if (data.profile) {
-      currentChannelProfile = data.profile;
-      renderChannelProfile(data.profile, target);
-    } else {
-      renderChannelProfile(null, target);
-    }
+    currentTarget = target;
+    targetConfirmed = true;
+    ytTargetInput.value = target;
+    currentChannelProfile = data.profile || null;
+    renderChannelProfile(currentChannelProfile, target);
 
     // Jangan mengklaim "Terhubung" sebelum server melaporkan status sebenarnya.
     // Server bisa langsung 'connected', atau 'waiting' bila kanal belum menyiarkan.
@@ -1179,14 +1214,16 @@ btnConnect.addEventListener('click', async () => {
     setUIStatus('error', err.message);
   } finally {
     btnConnect.disabled = false;
-    btnConnect.innerHTML = CONNECT_DEFAULT_HTML || 'Connect';
+    ytTargetInput.disabled = false;
+    if (btnCancelEdit) btnCancelEdit.disabled = false;
+    btnConnect.innerHTML = CONNECT_DEFAULT_HTML || 'Hubungkan';
   }
 });
 
 btnDisconnect.addEventListener('click', async () => {
   try {
     await fetch('/api/disconnect', { method: 'POST' });
-    setUIStatus('idle', 'Disconnected');
+    setUIStatus('idle', 'Belum terhubung');
     btnConnect.style.display = 'inline-flex';
     btnDisconnect.style.display = 'none';
     streamInfo.style.display = 'none';
@@ -1280,12 +1317,39 @@ async function resetAllPreferences() {
 
   updateOverlayParams();
   renderCatalogGrid();
-  await saveUserConfig();
-  alert('Preferensi tampilan berhasil dikembalikan ke default pabrik.');
+  if (await saveUserConfig()) {
+    alert('Tampilan kembali ke setelan awal.');
+  }
 }
 
 // Simulator Trigger
-async function simulateEvent(preset) {
+let sampleSequence = 0;
+let pendingCustom = null;
+
+function sendPreviewSample(payload) {
+  const item = {
+    id: 'preview-sample-' + (++sampleSequence),
+    type: payload.type,
+    author: {
+      name: payload.author,
+      channelId: '',
+      avatar: payload.avatar || '',
+      badges: payload.badges || [],
+    },
+    rawText: payload.message,
+    message: escapeHtml(payload.message),
+    superchat: payload.amount ? { amount: payload.amount, color: '#E60012' } : null,
+    timestamp: Date.now(),
+  };
+  if (!previewFrameReady || !previewUrlsMatch(previewReadyHref, lastPreviewUrl) ||
+      !postToPreviewFrame({ type: 'KYP_PREVIEW_SAMPLE', item })) {
+    alert('Preview belum siap. Coba lagi setelah Preview dimuat.');
+    return null;
+  }
+  return item.id;
+}
+
+function simulateEvent(preset) {
   let payload = {};
 
   if (preset === 'chat_ryuji') {
@@ -1329,43 +1393,40 @@ async function simulateEvent(preset) {
     };
   }
 
-  try {
-    await fetch('/api/simulate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  } catch (e) {
-    console.error('Failed to trigger simulation:', e);
-  }
+  if (payload.type) sendPreviewSample(payload);
 }
 
-async function simulateCustom() {
-  const input = document.getElementById('custom-message');
-  if (!input) return;
-  const val = input.value.trim();
-  if (!val) return;
+function simulateCustom() {
+  const value = customMessageInput?.value;
+  if (!value?.trim()) {
+    customMessageInput?.focus();
+    return;
+  }
+  const id = sendPreviewSample({ type: 'chat', author: 'MilkyViewer', message: value.trim() });
+  pendingCustom = id ? { id, value } : null;
+}
 
+async function testObs(button) {
+  if (!confirm('Tampilkan “TES KY-Poni” di overlay selama 4 detik? Penonton dapat melihatnya jika kamu sedang siaran.')) return;
+  button.disabled = true;
+  button.textContent = 'Mengirim…';
   try {
-    await fetch('/api/simulate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'chat',
-        author: 'MilkyViewer',
-        message: val,
-      }),
-    });
-    input.value = '';
+    const response = await fetch('/api/test-overlay', { method: 'POST' });
+    if (!response.ok) throw new Error();
+    button.textContent = 'TES dikirim';
+    await new Promise(resolve => setTimeout(resolve, 4000));
   } catch (e) {
-    console.error(e);
+    alert('Gagal mengirim tes ke overlay. Coba lagi.');
+  } finally {
+    button.textContent = 'Uji OBS';
+    button.disabled = false;
   }
 }
 
 const customMessageInput = document.getElementById('custom-message');
 if (customMessageInput && customMessageInput.addEventListener) {
   customMessageInput.addEventListener('keydown', (e) => {
-    if (e && e.key === 'Enter') {
+    if (e && e.key === 'Enter' && !e.isComposing) {
       if (typeof e.preventDefault === 'function') e.preventDefault();
       simulateCustom();
     }
@@ -1503,10 +1564,10 @@ async function installTheme(themeId, downloadUrl, btn) {
     updateOverlayParams();
     // Flush the new preference immediately instead of waiting for the debounce,
     // so a fast window close right after install cannot lose the selection.
-    await saveUserConfig();
+    const activated = await saveUserConfig();
     await loadCatalog();
     switchTab('tab-studio');
-    alert(`Tema "${themeId}" berhasil dipasang dan langsung diaktifkan dengan preset resminya.`);
+    alert(activated ? 'Tema terpasang dan aktif.' : 'Tema terpasang. Klik Coba lagi untuk menyimpan pilihan tema.');
   } catch (err) {
     alert(`Error pemasangan tema: ${err.message}`);
     if (btn) {
@@ -1901,13 +1962,14 @@ function applyStreamStatus(data) {
   // Tanpa penjaga ini, heartbeat (poll 5s / WS) menutup form input beberapa detik setelah
   // "Ganti" ditekan dan mengembalikan profil lama dari server.
   // Badge, dot avatar, dan liveId di bawah tetap diperbarui walau sedang mengedit.
-  if (data.profile && !isEditingTarget) {
+  const matchesTarget = !currentTarget || !data.target || data.target === currentTarget;
+  if (data.profile && !isEditingTarget && matchesTarget && data.status !== 'error') {
     currentChannelProfile = data.profile;
     renderChannelProfile(data.profile, data.target || (ytTargetInput ? ytTargetInput.value.trim() : ''));
   }
 
   const showConnected = () => {
-    btnConnect.style.display = 'none';
+    if (!isEditingTarget) btnConnect.style.display = 'none';
     btnDisconnect.style.display = 'inline-flex';
     streamInfo.style.display = 'block';
   };
@@ -1970,7 +2032,7 @@ function applyStreamStatus(data) {
 
     case 'idle':
     default:
-      setUIStatus('idle', 'Disconnected');
+      setUIStatus('idle', 'Belum terhubung');
       btnConnect.style.display = 'inline-flex';
       btnDisconnect.style.display = 'none';
       streamInfo.style.display = 'none';
@@ -2192,7 +2254,7 @@ async function startInAppUpdate() {
     if (btnDoUpdate) {
       btnDoUpdate.disabled = false;
       if (btnDoUpdateHtml) btnDoUpdate.innerHTML = btnDoUpdateHtml;
-      else btnDoUpdate.textContent = 'Update Sekarang';
+      else btnDoUpdate.textContent = 'Perbarui Sekarang';
     }
   }
 }
@@ -2261,24 +2323,25 @@ function setupUpdaterWS() {
     const savedRes = await fetch('/api/config');
     if (savedRes.ok) {
       const savedCfg = await savedRes.json();
-      // Snapshot acuan HARUS dipasang sebelum nilai apa pun masuk ke DOM, supaya
-      // saveUserConfig() hanya mengirim field yang benar-benar diubah pengguna.
-      lastKnownConfig = { ...savedCfg };
       // 1) Populate every dynamic option first, keeping the saved theme if it is installed.
-      await loadThemes(savedCfg.theme || null);
+      const localTheme = await loadThemes(savedCfg.theme || null);
+      if (!localTheme) throw new Error('Tema lokal belum terbaca.');
       // 2) Now assign the saved values onto the fully-built DOM.
       await applyConfigToUI(savedCfg);
+      lastKnownConfig = { ...savedCfg };
+      isBootstrapping = false;
+      showSaveState('Siap');
+      document.querySelectorAll('.tab-content').forEach(panel => { panel.inert = false; });
     } else {
-      await loadThemes();
+      throw new Error('Setelan belum terbaca.');
     }
-    await loadCatalog();
   } catch (e) {
+    showSaveState('Gagal memuat', true);
     console.warn('[KY-Poni] Startup initialisation failed:', e);
-  } finally {
-    // 3) Enable persistence only after the UI reflects the stored state.
-    isBootstrapping = false;
   }
 
+  // Katalog jaringan boleh lambat tanpa menunda penyimpanan setelan lokal.
+  loadCatalog();
   setupUpdaterWS();
   loadVersionInfo();
   checkUpdateAuto();

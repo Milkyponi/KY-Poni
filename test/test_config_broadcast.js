@@ -116,11 +116,12 @@ async function runTests() {
     check('broadcastConfigUpdate membuang `target` dari payload', () => {
       let captured = null;
       const payload = broadcastConfigUpdate(
-        { target: '@MilkyPoni', theme: 'persona5', scale: 120 },
+        { target: '@MilkyPoni', targetConfirmed: true, theme: 'persona5', scale: 120 },
         (p) => { captured = p; }
       );
       assert.strictEqual(payload.type, 'CONFIG_UPDATED');
       assert.strictEqual(payload.config.target, undefined, 'target tidak boleh tersiar');
+      assert.strictEqual(payload.config.targetConfirmed, undefined);
       assert.strictEqual(payload.config.theme, 'persona5');
       assert.strictEqual(payload.config.scale, 120);
       assert.strictEqual(captured, payload, 'broadcast harus dipanggil dengan payload yang sama');

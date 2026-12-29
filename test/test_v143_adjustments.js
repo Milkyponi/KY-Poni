@@ -229,6 +229,10 @@ function bootDashboard(opts = {}) {
     if (urlPath === '/api/config') {
       if (method === 'POST') {
         const patch = JSON.parse(init.body || '{}');
+        if (opts.beforeSave) {
+          const failure = await opts.beforeSave(patch);
+          if (failure) return failure;
+        }
         configState = { ...configState, ...patch };
         return json({ success: true, config: configState });
       }
@@ -238,6 +242,7 @@ function bootDashboard(opts = {}) {
       return json({ themes: themesState });
     }
     if (urlPath === '/api/catalog') {
+      if (opts.catalogWait) await opts.catalogWait;
       return json({ themes: themesState });
     }
     if (urlPath === '/api/themes/delete' && method === 'POST') {
@@ -296,7 +301,7 @@ function bootDashboard(opts = {}) {
     URLSearchParams,
     Map,
     Promise,
-    alert: () => {},
+    alert: opts.alert || (() => {}),
     confirm: () => true,
   };
   sandbox.globalThis = sandbox;
@@ -304,6 +309,7 @@ function bootDashboard(opts = {}) {
 
   const instrumented = `${source}
 ;globalThis.__ky = {
+  saveUserConfig,
   selectThemeFromCatalog,
   applyThemePresets,
   deleteTheme,
@@ -326,6 +332,71 @@ async function flush(n = 10) {
 
 (async () => {
   console.log('\n🧪 KY-Poni v1.4.3 Adjustments & Bugfix Suite\n');
+
+  await checkAsync('v1.5.2: skala tersimpan meski katalog jaringan belum menjawab', async () => {
+    let finish;
+    const h = bootDashboard({ catalogWait: new Promise(resolve => { finish = resolve; }) });
+    await flush();
+    assert.ok(!h.fetchLog.some(r => r.method === 'POST' && r.url === '/api/config'));
+    const slider = h.getEl('input-scale');
+    slider.value = '135';
+    slider.listeners.input.forEach(fn => fn({ target: slider }));
+    const pending = h.timeouts.find(t => t.ms === 500);
+    assert.ok(pending, 'perubahan sebelum respons katalog harus dijadwalkan');
+    await pending.fn();
+    assert.strictEqual(h.getConfig().scale, 135);
+    finish();
+    await flush();
+    assert.strictEqual(h.getEl('save-status').textContent, 'Tersimpan');
+  });
+
+  await checkAsync('v1.5.2: reset gagal tidak mengaku sukses dan bisa dicoba lagi', async () => {
+    const alerts = [];
+    let offline = true;
+    const h = bootDashboard({ config: { scale: 110 }, alert: msg => alerts.push(msg),
+      beforeSave: () => offline ? { ok: false, status: 500 } : null });
+    await flush();
+    await h.ky.resetAllPreferences();
+    assert.strictEqual(h.getConfig().scale, 110);
+    assert.ok(!alerts.some(msg => /berhasil/i.test(msg)));
+    assert.strictEqual(h.getEl('retry-save').hidden, false);
+    offline = false;
+    h.getEl('retry-save').click();
+    await flush();
+    assert.strictEqual(h.getConfig().scale, 100);
+    assert.strictEqual(h.getEl('retry-save').hidden, true);
+    assert.strictEqual(h.getEl('save-status').textContent, 'Tersimpan');
+  });
+
+  await checkAsync('v1.5.2: perubahan beruntun tidak ditimpa respons simpan lambat', async () => {
+    let finish;
+    const delayed = new Promise(resolve => { finish = resolve; });
+    const h = bootDashboard({ beforeSave: patch => patch.scale === 120 ? delayed : null });
+    await flush();
+    h.getEl('input-scale').value = '120';
+    const first = h.ky.saveUserConfig();
+    await flush();
+    h.getEl('input-scale').value = '100';
+    const second = h.ky.saveUserConfig();
+    await flush();
+    finish();
+    await Promise.all([first, second]);
+    assert.strictEqual(h.getConfig().scale, 100);
+  });
+
+  await checkAsync('v1.5.2: kirim ulang nilai semula setelah respons server hilang', async () => {
+    let serverScale = 100;
+    const h = bootDashboard({ beforeSave: patch => {
+      serverScale = patch.scale;
+      if (serverScale === 120) throw new Error('Respons hilang');
+    } });
+    await flush();
+    h.getEl('input-scale').value = '120';
+    assert.strictEqual(await h.ky.saveUserConfig(), false);
+    h.getEl('input-scale').value = '100';
+    assert.strictEqual(await h.ky.saveUserConfig(), true);
+    assert.strictEqual(serverScale, 100);
+  });
 
   // 1. Coming soon / upcoming card dihapus
   check('Tidak ada UI "Koleksi game berikutnya" / "Segera Hadir" / is-upcoming di dashboard', () => {
@@ -507,10 +578,8 @@ async function flush(n = 10) {
     const preventedSim = customInput.fireKeydown('Enter');
     await flush();
     assert.strictEqual(preventedSim, true);
-    assert.ok(
-      h.fetchLog.some((f) => f.url === '/api/simulate' && f.method === 'POST' && f.body.includes('Tes tekan Enter!')),
-      'Enter di #custom-message harus mengirim POST /api/simulate'
-    );
+    assert.ok(!h.fetchLog.some(f => f.url === '/api/simulate'), 'Enter tidak boleh menyiarkan chat');
+    assert.strictEqual(customInput.value, 'Tes tekan Enter!', 'Preview belum siap, draf tetap utuh');
 
     const ytInput = h.getEl('yt-target');
     ytInput.value = '@EnterTest';

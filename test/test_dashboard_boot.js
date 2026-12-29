@@ -116,9 +116,11 @@ check('loadThemes() keeps a still-installed theme instead of forcing the first o
     'loadThemes must only fall back when the wanted theme is genuinely absent');
 });
 
-check('Channel handle has its own debounced save listener', () => {
-  assert.ok(/ytTargetInput\.addEventListener\('input'/.test(source),
-    'typing the YouTube handle must trigger a save, not rely on another control');
+check('Channel input has no initial value and typing does not schedule a save', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/public/index.html'), 'utf8');
+  assert.doesNotMatch(html.match(/<input[^>]*id="yt-target"[^>]*>/)[0], /value="[^"]+"/);
+  const listener = source.split("ytTargetInput.addEventListener('input'")[1].split('});')[0];
+  assert.doesNotMatch(listener, /saveUserConfig|scheduleSave/);
 });
 
 check('Fresh install and catalog switch both apply presets and flush config', () => {

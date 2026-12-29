@@ -44,6 +44,16 @@ async function runTests() {
     assert(verRes.version, 'Version API must return version');
     console.log(`[PASS] GET /api/version returned valid version: ${verRes.version}`);
 
+    const connect = youtubeIngest.connect;
+    try {
+      youtubeIngest.connect = async () => false;
+      const cancelled = await fetchPost(`http://127.0.0.1:${TEST_PORT}/api/connect`, { target: '@cancelled' });
+      assert.ok(cancelled.error && !cancelled.success, 'sesi batal tidak boleh diakui sebagai target baru');
+      console.log('[PASS] Pembatalan sesi tidak mengonfirmasi kanal');
+    } finally {
+      youtubeIngest.connect = connect;
+    }
+
     // 3. Test GET /api/themes
     const themesRes = await fetchJson(`http://127.0.0.1:${TEST_PORT}/api/themes`);
     assert(Array.isArray(themesRes.themes), 'Themes should be an array');
@@ -91,6 +101,13 @@ async function runTests() {
     // Wait for initial SYSTEM_STATUS event
     await sleep(200);
     assert(receivedEvents.some(e => e.type === 'SYSTEM_STATUS'), 'WS should receive initial SYSTEM_STATUS');
+
+    const testRes = await fetchPost(`http://127.0.0.1:${TEST_PORT}/api/test-overlay`, {});
+    assert.strictEqual(testRes.success, true);
+    await sleep(100);
+    assert(receivedEvents.some(e => e.type === 'OVERLAY_TEST'));
+    assert(!receivedEvents.some(e => e.type === 'CHAT_MESSAGE'));
+    console.log('[PASS] Uji OBS sends a separate event without live chat');
 
     // 7. Simulate Super Chat Event
     console.log('[TEST] Sending simulated Super Chat (All-Out Attack) to /api/simulate...');
@@ -192,7 +209,7 @@ async function runTests() {
     assert(classicRendererJs.includes('renderMessage'), 'Classic renderer must have renderMessage function');
     console.log('[PASS] Dynamic Theme Plugin Renderers verified (THEME_SPEC.md 100% compliant)');
 
-    console.log('\n🎉 ALL 11 TESTS PASSED SUCCESSFULLY! Clean architecture verified.');
+    console.log('\nSeluruh pengujian server lulus.');
   } finally {
     if (wsClient && wsClient.readyState === WebSocket.OPEN) {
       wsClient.terminate();

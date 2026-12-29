@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
-  <title>KY-Poni — Livestream Chat Overlay Studio</title>
+  <title>KY-Poni · Studio Overlay Chat</title>
   <link rel="stylesheet" href="/dashboard.css">
 </head>
 <body>
@@ -15,7 +15,11 @@
     <div class="brand-wrapper">
       <img src="/assets/logo.svg" alt="KY-Poni" class="brand-logo">
       <div class="brand-title">KY-Poni</div>
-      <span id="header-version-badge" class="header-version-badge">v1.5.0</span>
+      <span id="header-version-badge" class="header-version-badge">v1.5.2</span>
+      <div class="save-feedback">
+        <span id="save-status" role="status" aria-live="polite">Memuat…</span>
+        <button type="button" id="retry-save" hidden>Coba lagi</button>
+      </div>
     </div>
 
     <!-- Center: 3-Tab Segmented Navigation -->
@@ -70,7 +74,7 @@
       </button>
       <div class="status-pill">
         <div id="status-dot" class="status-dot"></div>
-        <span id="status-text">Disconnected</span>
+        <span id="status-text">Belum terhubung</span>
       </div>
     </div>
   </header>
@@ -78,7 +82,7 @@
   <!-- ========================================================
        TAB 1: STUDIO (OBS Workspace & Live Controls)
        ======================================================== -->
-  <div id="tab-studio" class="tab-content active">
+  <div id="tab-studio" class="tab-content active" inert>
     <div class="studio-layout">
 
       <!-- Left Sidebar Controls (380px) -->
@@ -136,10 +140,10 @@
               </span>
             </div>
             <div class="form-group">
-              <label for="yt-target">Channel Handle / Live URL</label>
-              <input type="text" id="yt-target" placeholder="Contoh: @MilkyPoni atau link channel/live" value="@MilkyPoni">
+              <label for="yt-target">Kanal atau tautan siaran</label>
+              <input type="text" id="yt-target" placeholder="@handle, URL kanal, atau URL live">
               <div class="field-hint">
-                Jika handle (@) tidak terdeteksi, gunakan URL lengkap kanal (misal: https://www.youtube.com/@handle).
+                Jika @handle tidak dikenali, tempel tautan lengkap kanal YouTube.
               </div>
             </div>
             <div class="yt-input-actions">
@@ -148,7 +152,7 @@
                   <path d="M5 12h14"></path>
                   <path d="M13 5l7 7-7 7"></path>
                 </svg>
-                <span>Connect</span>
+                <span>Hubungkan</span>
               </button>
               <button type="button" id="btn-cancel-edit" class="btn btn-secondary" style="display: none;">Batal</button>
             </div>
@@ -157,8 +161,8 @@
 
         <!-- 2. Studio Sub-Tabs -->
         <div id="studio-subtabs" class="studio-subtabs" role="tablist">
-          <button type="button" class="subtab-btn active" data-subtab="subtab-layout" role="tab" aria-selected="true">Theme &amp; Layout</button>
-          <button type="button" class="subtab-btn" data-subtab="subtab-custom" role="tab" aria-selected="false">Customization</button>
+          <button type="button" class="subtab-btn active" data-subtab="subtab-layout" role="tab" aria-selected="true">Tema &amp; Posisi</button>
+          <button type="button" class="subtab-btn" data-subtab="subtab-custom" role="tab" aria-selected="false">Teks &amp; Waktu</button>
         </div>
 
         <!-- 3A. Sub-Tab Pane: Theme & Layout -->
@@ -217,7 +221,7 @@
             <div class="transition-control-row">
               <div class="select-wrap">
                 <select id="select-transition">
-                  <option value="pop" selected>Pop Up — Muncul dari sudut aktif</option>
+                  <option value="pop" selected>Pop Up dari sudut aktif</option>
                   <option value="slide-x">Slide Menyamping</option>
                   <option value="slide-y">Slide Vertikal</option>
                   <option value="zoom">Zoom In</option>
@@ -253,11 +257,11 @@
           <!-- Summary Box: Active Text & Timer -->
           <div class="sidebar-summary-box">
             <div class="summary-label">Setelan Teks &amp; Timer Aktif</div>
-            <div id="summary-custom-text" class="summary-value">Medium (16px) &middot; Optima Nova &middot; Auto-Hide 8 dtk</div>
+            <div id="summary-custom-text" class="summary-value">Sedang (16px) &middot; Optima Nova &middot; 8 dtk</div>
           </div>
 
           <div class="sidebar-footer-note">
-            URL OBS statis &mdash; ubah tema tanpa ganti Browser Source.
+            Gunakan URL OBS yang sama saat berganti tema.
           </div>
         </div>
 
@@ -267,12 +271,12 @@
           <div class="control-block">
             <div class="field-header-row">
               <label class="field-label">Ukuran Teks</label>
-              <span id="label-fsize-val" class="field-value-accent">Medium (16px)</span>
+              <span id="label-fsize-val" class="field-value-accent">Sedang (16px)</span>
             </div>
             <div class="fsize-grid" id="fsize-selector">
-              <button type="button" class="btn-fsize" data-fsize="14">Small</button>
-              <button type="button" class="btn-fsize active" data-fsize="16">Medium</button>
-              <button type="button" class="btn-fsize" data-fsize="20">Large</button>
+              <button type="button" class="btn-fsize" data-fsize="14">Kecil</button>
+              <button type="button" class="btn-fsize active" data-fsize="16">Sedang</button>
+              <button type="button" class="btn-fsize" data-fsize="20">Besar</button>
             </div>
           </div>
 
@@ -337,20 +341,20 @@
           <div class="control-block">
             <div class="form-row-2col">
               <div class="form-group">
-                <label class="field-label" for="input-fade">Auto-Hide (Detik)</label>
+                <label class="field-label" for="input-fade">Durasi tampil</label>
                 <div class="input-with-suffix">
-                  <input type="number" id="input-fade" min="0" max="60" value="8">
+                  <input type="number" id="input-fade" min="0" max="60" value="8" aria-describedby="timer-hint">
                   <span class="input-suffix">dtk</span>
                 </div>
               </div>
               <div class="form-group">
-                <label class="field-label" for="select-keep">Tahan Chat</label>
+                <label class="field-label" for="select-keep">Tetap tampil</label>
                 <div class="select-wrap">
-                  <select id="select-keep">
-                    <option value="1" selected>1 Chat terakhir</option>
-                    <option value="0">0 (Semua)</option>
-                    <option value="2">2 Chat terakhir</option>
-                    <option value="3">3 Chat terakhir</option>
+                  <select id="select-keep" aria-describedby="timer-hint">
+                    <option value="1" selected>1 pesan terakhir</option>
+                    <option value="0">Tidak ada</option>
+                    <option value="2">2 pesan terakhir</option>
+                    <option value="3">3 pesan terakhir</option>
                   </select>
                   <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9"></polyline>
@@ -358,8 +362,8 @@
                 </div>
               </div>
             </div>
-            <div class="field-hint">
-              Isi 0 detik jika ingin pesan tetap tampil terus tanpa auto-hide.
+            <div class="field-hint" id="timer-hint">
+              Pesan lama hilang setelah 8 detik. Pesan terbaru tetap tampil.
             </div>
           </div>
 
@@ -380,12 +384,12 @@
 
           <!-- Summary Box: Active Theme & Layout -->
           <div class="sidebar-summary-box">
-            <div class="summary-label">Setelan Theme &amp; Layout Aktif</div>
+            <div class="summary-label">Tema dan posisi aktif</div>
             <div id="summary-layout-text" class="summary-value">Persona 5 Phantom &middot; Vertikal &middot; Kiri Bawah &middot; 100%</div>
           </div>
 
           <div class="sidebar-footer-note">
-            Semua perubahan disimpan otomatis &amp; langsung tampil di OBS.
+            OBS mengikuti setelan yang berhasil disimpan.
           </div>
         </div>
 
@@ -395,7 +399,7 @@
       <main class="preview-panel">
         <div class="preview-topbar">
           <div class="preview-topbar-left">
-            <div class="preview-title">Live Preview OBS</div>
+            <div class="preview-title">Preview Studio</div>
             <div id="preview-resolution" class="preview-res-pill" title="Kanvas OBS tetap 1000 x 1000 px">1000 &times; 1000</div>
           </div>
           <div id="preview-bg-toggle" class="preview-bg-toggle" role="group" aria-label="Mode Latar Preview">
@@ -408,24 +412,26 @@
         <div class="canvas-viewport">
           <div class="preview-canvas-shell">
             <div id="preview-wrapper" class="preview-canvas-wrapper bg-game">
-              <div id="preview-anchor-badge" class="preview-anchor-badge">Anchor: Kiri Bawah</div>
-              <iframe id="preview-frame" class="preview-iframe" src="/overlay?preview=1&theme=persona5&layout=vertical"></iframe>
+              <div id="preview-anchor-badge" class="preview-anchor-badge">Kiri Bawah</div>
+              <iframe id="preview-frame" class="preview-iframe" title="Preview chat Studio" src="/overlay?preview=1&theme=persona5&layout=vertical"></iframe>
             </div>
           </div>
         </div>
 
         <!-- Sleek Single-Row Simulator Bar -->
         <div class="simulator-bottom-bar">
-          <span class="sim-prefix">Uji:</span>
+          <label class="sim-prefix" for="custom-message">Preview</label>
           <div class="sim-btn-row">
-            <button type="button" class="btn-sim" onclick="simulateEvent('chat_ryuji')">General</button>
-            <button type="button" class="btn-sim" onclick="simulateEvent('chat_morgana')">Owner</button>
+            <button type="button" class="btn-sim" onclick="simulateEvent('chat_ryuji')">Umum</button>
+            <button type="button" class="btn-sim" onclick="simulateEvent('chat_morgana')">Pemilik</button>
             <button type="button" class="btn-sim" onclick="simulateEvent('chat_makoto')">Mod</button>
             <button type="button" class="btn-sim" onclick="simulateEvent('member_ann')">Member</button>
             <button type="button" class="btn-sim btn-sim-superchat" onclick="simulateEvent('superchat_50k')">Super Chat</button>
           </div>
-          <input type="text" id="custom-message" class="sim-custom-input" placeholder="Ketik pesan uji custom...">
+          <input type="text" id="custom-message" class="sim-custom-input" placeholder="Pesan uji di Preview">
           <button type="button" class="btn btn-primary btn-sim-send" onclick="simulateCustom()">Kirim</button>
+          <button type="button" class="btn-sim" id="btn-test-obs" onclick="testObs(this)"
+            title="Tampilkan TES selama 4 detik di overlay OBS, termasuk saat siaran">Uji OBS</button>
         </div>
       </main>
 
@@ -435,7 +441,7 @@
   <!-- ========================================================
        TAB 2: THEME CATALOG SHOWCASE
        ======================================================== -->
-  <div id="tab-catalog" class="tab-content">
+  <div id="tab-catalog" class="tab-content" inert>
     <div class="catalog-page">
       <div class="catalog-header-bar">
         <div class="catalog-heading-group">
@@ -476,7 +482,7 @@
   <!-- ========================================================
        TAB 3: SETTINGS & MAINTENANCE
        ======================================================== -->
-  <div id="tab-settings" class="tab-content">
+  <div id="tab-settings" class="tab-content" inert>
     <div class="settings-page">
       <div class="settings-page-header">
         <h1 class="settings-section-title">Pengaturan</h1>
@@ -512,12 +518,12 @@
               <span class="settings-item-value mono">127.0.0.1 (Localhost)</span>
             </div>
             <div class="settings-list-item">
-              <span class="settings-item-label">YouTube Ingest</span>
-              <span class="settings-item-value is-success">Aktif (Zero-Quota)</span>
+              <span class="settings-item-label">Akses chat YouTube</span>
+              <span class="settings-item-value">Tanpa kunci API</span>
             </div>
             <div class="settings-list-item">
               <span class="settings-item-label">Status Koneksi</span>
-              <span id="settings-status-text" class="settings-item-value is-muted">Disconnected</span>
+              <span id="settings-status-text" class="settings-item-value is-muted">Belum terhubung</span>
             </div>
           </div>
         </section>
@@ -535,7 +541,7 @@
               </div>
               <div class="settings-card-heading">
                 <div class="settings-card-title">Pembaruan Aplikasi</div>
-                <div class="settings-card-subtitle">Update in-place langsung dari GitHub</div>
+                <div class="settings-card-subtitle">Perbarui aplikasi langsung dari GitHub</div>
               </div>
             </div>
             <span id="settings-update-badge" class="settings-update-badge" style="display: none;">Tersedia</span>
@@ -544,7 +550,7 @@
           <div class="settings-list">
             <div class="settings-list-item">
               <span class="settings-item-label">Versi Terpasang</span>
-              <span id="settings-current-ver" class="settings-item-value mono">v1.5.0</span>
+              <span id="settings-current-ver" class="settings-item-value mono">v1.5.2</span>
             </div>
             <div class="settings-list-item">
               <span class="settings-item-label">Kanal Distribusi</span>
@@ -570,7 +576,7 @@
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span>Lihat Update</span>
+              <span>Lihat Pembaruan</span>
             </button>
           </div>
         </section>
@@ -587,7 +593,7 @@
             </div>
             <div class="settings-card-heading">
               <div class="settings-card-title">Panduan Pemasangan OBS Studio</div>
-              <div class="settings-card-subtitle">Cukup pasang sekali &mdash; URL tidak pernah berubah</div>
+              <div class="settings-card-subtitle">Pasang sekali dengan URL yang sama untuk semua tema</div>
             </div>
           </div>
 
@@ -662,8 +668,8 @@
           <div class="modal-title-group">
             <h2 id="modal-update-title" class="modal-title">Pembaruan Tersedia</h2>
             <div class="modal-version-meta">
-              <span id="modal-update-version" class="modal-version-pill">KY-Poni v1.5.0</span>
-              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.5.0</span></span>
+              <span id="modal-update-version" class="modal-version-pill">KY-Poni</span>
+              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.5.2</span></span>
             </div>
           </div>
         </div>
@@ -706,7 +712,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>Update Sekarang</span>
+          <span>Perbarui Sekarang</span>
         </button>
       </div>
     </div>

@@ -32,7 +32,11 @@ async function handleIngestRoutes(req, res, pathname, ctx) {
       // Tunggu hasil nyata (live / waiting / error) supaya dashboard tidak perlu menebak.
       // Handler connect menangani mode 'waiting' sendiri dan tidak melempar error untuk itu.
       try {
-        await youtubeIngest.connect(target);
+        const started = await youtubeIngest.connect(target);
+        if (started === false) {
+          sendError(res, 409, 'Koneksi dibatalkan atau digantikan sesi lain.');
+          return true;
+        }
       } catch (err) {
         sendError(res, 400, err.message);
         return true;
@@ -86,6 +90,12 @@ async function handleIngestRoutes(req, res, pathname, ctx) {
   if (pathname === '/api/disconnect' && req.method === 'POST') {
     youtubeIngest.disconnect();
     sendJson(res, 200, { success: true, status: 'idle' });
+    return true;
+  }
+
+  if (pathname === '/api/test-overlay' && req.method === 'POST') {
+    ctx.broadcast({ type: 'OVERLAY_TEST' });
+    sendJson(res, 200, { success: true });
     return true;
   }
 

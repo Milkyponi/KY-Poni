@@ -18,7 +18,8 @@ const os = require('os');
 const { legacyIdToCanonical, isLegacyThemeId } = require('./theme_ids');
 
 const DEFAULT_CONFIG = {
-  target: '@MilkyPoni',
+  target: '',
+  targetConfirmed: false,
   channelProfile: null,
   theme: 'persona5',
   layout: 'vertical',
@@ -151,6 +152,14 @@ class ConfigManager {
           if (parsed[key] !== undefined) clean[key] = parsed[key];
         }
 
+        clean.target = typeof clean.target === 'string' ? clean.target.trim() : '';
+        // Versi lama ikut menyimpan contoh saat pengguna hanya mengubah tampilan.
+        // Pertahankan kanal lama, kecuali contoh tanpa profil yang cocok.
+        if (clean.targetConfirmed === undefined) {
+          clean.targetConfirmed = clean.target !== '@MilkyPoni' ||
+            String(clean.channelProfile?.handle || '').toLowerCase() === '@milkyponi';
+        }
+        clean.targetConfirmed = !!clean.target && clean.targetConfirmed === true;
         if (clean.layout) {
           clean.layout = clean.layout.startsWith('horizontal') ? 'horizontal' : 'vertical';
         }
@@ -181,6 +190,7 @@ class ConfigManager {
     const current = this.getConfig();
     const sanitized = this.sanitizeUpdates(updates);
     const updated = { ...current, ...sanitized };
+    if (!updated.target) updated.targetConfirmed = false;
     try {
       this.writeAtomic(updated);
       return updated;
@@ -206,8 +216,9 @@ class ConfigManager {
     // target: handle/live URL YouTube — dibatasi panjangnya, bukan kontrol karakter.
     if ('target' in updates) {
       const v = str(updates.target, 256);
-      if (v !== undefined) out.target = v.replace(/[\x00-\x1f\x7f]/g, '');
+      if (v !== undefined) out.target = v.replace(/[\x00-\x1f\x7f]/g, '').trim();
     }
+    if (typeof updates.targetConfirmed === 'boolean') out.targetConfirmed = updates.targetConfirmed;
     if ('channelProfile' in updates) {
       const p = updates.channelProfile;
       if (p === null) {

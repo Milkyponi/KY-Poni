@@ -35,7 +35,7 @@ Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di d
 
 ## Pasang di OBS Studio
 
-1. Buka KY-Poni, lalu masukkan target kanal YouTube kamu di kolom koneksi dan tekan Connect (atau Enter). Format yang diterima:
+1. Buka KY-Poni, lalu masukkan target kanal YouTube kamu di kolom koneksi dan tekan **Hubungkan** (atau Enter). Format yang diterima:
    - Handle atau nama kanal: `@MilkyPoni` atau `MilkyPoni`
    - URL lengkap kanal: `https://www.youtube.com/@MilkyPoni` atau `https://www.youtube.com/channel/UC...`
    - URL siaran langsung atau video: `https://www.youtube.com/watch?v=...` atau `https://youtu.be/...`
@@ -48,6 +48,21 @@ Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di d
 4. Di OBS Studio, tambahkan source Browser baru, tempel URL tersebut, lalu atur dimensi ke `1000 x 1000 px`. Posisi dan skala akhirnya diatur langsung di kanvas OBS.
 
 URL overlay bersifat statis. Setelah terpasang sekali di OBS, kamu tidak perlu mengganti URL saat berganti tema atau mengubah tampilan. Perubahan kosmetik (skala, ukuran teks, font, warna, transisi, Auto-Hide) diterapkan langsung tanpa memuat ulang source, sedangkan perubahan tema, arah aliran, atau sudut layar menyegarkan overlay secara otomatis. URL lama yang masih memakai query string (seperti `/overlay?theme=persona5`) tetap bekerja dan mengikuti konfigurasi aktif dari aplikasi.
+
+## Sebelum siaran
+
+- Coba kelima jenis pesan atau ketik pesan sendiri di Studio. Pesan contoh hanya tampil di Preview dan tidak menambah jumlah chat penonton.
+- Untuk memeriksa sumber di OBS, klik **Uji OBS** lalu konfirmasi. Penanda **TES KY-Poni** muncul selama empat detik di overlay dan bisa terlihat oleh penonton saat siaran.
+- Periksa status **Tersimpan** sebelum menutup aplikasi. Jika muncul **Gagal simpan**, tekan **Coba lagi**. Ini juga berlaku saat mereset preferensi.
+- KY-Poni mengingat kanal setelah koneksi berhasil. Draf yang dibatalkan tidak mengganti kanal. Jika profil lama masih berisi contoh `@MilkyPoni` tanpa identitas kanal yang cocok, hubungkan kembali kanal yang kamu pilih sekali saja.
+
+## Linux dan Wayland
+
+Buka KY-Poni seperti biasa. Jika proses GPU gagal dua kali saat jendela pertama disiapkan, KY-Poni memeriksa apakah XWayland tersedia. Jika tersedia, aplikasi membuka ulang Studio satu kali melalui XWayland sebelum memulai server overlay dan koneksi YouTube. Saat siaran sudah berjalan, fitur ini tidak akan memulai ulang aplikasi.
+
+KY-Poni mengingat pilihan XWayland selama tujuh hari untuk versi Electron yang sama. Setelah itu, aplikasi mencoba Wayland native kembali. Jika XWayland tidak tersedia, Electron tetap menangani pemulihan grafis di Wayland.
+
+Untuk memilih mode sendiri, jalankan AppImage dengan `--ozone-platform=wayland` atau `--ozone-platform=x11`. Pilihan manual menonaktifkan perpindahan otomatis untuk sesi itu. URL OBS tetap sama.
 
 ## Tema dan penyimpanan lokal
 

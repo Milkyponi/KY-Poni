@@ -5,6 +5,10 @@
  */
 
 const { app, BrowserWindow, shell, dialog } = require('electron');
+if (process.platform === 'linux' && process.argv.includes('--ky-probe-x11')) {
+  app.whenReady().then(() => app.exit(0));
+  return;
+}
 const path = require('path');
 const http = require('http');
 const { server, youtubeIngest, themeManager, PORT, scheduleAutoConnect } = require('./server');
@@ -14,7 +18,10 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   console.log('[KY-Poni Desktop] Another instance is already running. Focusing existing window and exiting.');
   app.quit();
+  return;
 }
+
+const checkWayland = require('./wayland').prepareWayland(app);
 
 let mainWindow = null;
 let serverInstance = null;
@@ -83,16 +90,8 @@ async function startLocalServer() {
   });
 }
 
-async function createWindow() {
-  const ownsServer = await startLocalServer();
-
-  // Hanya instance yang benar-benar memiliki server lokal yang menjalankan auto-connect.
-  // Ini yang membuat "buka aplikasi langsung tersambung" bekerja tanpa menduplikasi klien.
-  if (ownsServer) {
-    scheduleAutoConnect({ delay: 1500 });
-  }
-
-  mainWindow = new BrowserWindow({
+function createHiddenWindow() {
+  return new BrowserWindow({
     width: 1320,
     height: 880,
     minWidth: 1040,
@@ -107,10 +106,29 @@ async function createWindow() {
     },
     show: false,
   });
+}
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
+async function createWindow() {
+  if (checkWayland && await checkWayland(() => {
+    mainWindow = createHiddenWindow();
+    return mainWindow;
+  })) return;
+
+  const ownsServer = await startLocalServer();
+
+  // Hanya instance yang benar-benar memiliki server lokal yang menjalankan auto-connect.
+  // Ini yang membuat "buka aplikasi langsung tersambung" bekerja tanpa menduplikasi klien.
+  if (ownsServer) {
+    scheduleAutoConnect({ delay: 1500 });
+  }
+
+  if (mainWindow) {
+    // The native GPU check already used the first ready-to-show event.
+    mainWindow.webContents.once('did-finish-load', () => mainWindow.show());
+  } else {
+    mainWindow = createHiddenWindow();
+    mainWindow.once('ready-to-show', () => mainWindow.show());
+  }
 
   // Open external web links in user's default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

@@ -199,6 +199,13 @@
         return;
       }
 
+      if (msg.type === 'KYP_PREVIEW_SAMPLE') {
+        if (ready && previewPluginReady && appendChatMessage(msg.item)) {
+          postToPreviewParent({ type: 'KYP_PREVIEW_SAMPLE_SHOWN', id: msg.item.id });
+        }
+        return;
+      }
+
       if (msg.type === 'KYP_PREVIEW_TEST_TRANSITION') {
         var req = {
           requestId: msg.requestId,
@@ -643,6 +650,7 @@
 
     sweep();
     scrollToAnchor();
+    return true;
   }
 
   function handleIncoming(item) {
@@ -698,6 +706,19 @@
         payload = JSON.parse(event.data);
       } catch (e) {
         console.error('[KY-Poni Core Overlay] Error parsing WS event:', e);
+        return;
+      }
+
+      if (payload.type === 'OVERLAY_TEST') {
+        // Di luar antrean agar TES tidak menggusur chat atau ikut Tahan Chat.
+        if (isPreview) return;
+        var previous = document.getElementById('obs-test-marker');
+        if (previous) previous.remove();
+        var marker = document.createElement('div');
+        marker.id = 'obs-test-marker';
+        marker.textContent = 'TES KY-Poni';
+        document.body.appendChild(marker);
+        setTimeout(function () { marker.remove(); }, 4000);
         return;
       }
 

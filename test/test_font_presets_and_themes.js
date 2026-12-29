@@ -224,9 +224,9 @@ function bootDashboardWithPresets(config = {}) {
     const html = read('src/public/index.html');
     assert.ok(!/id="input-fsize"/.test(html), 'slider input-fsize lama harus dihapus');
     assert.ok(/id="fsize-selector"/.test(html), 'kontainer #fsize-selector harus ada');
-    assert.ok(/data-fsize="14"[^>]*>Small</.test(html), 'preset Small (14px) harus ada');
-    assert.ok(/data-fsize="16"[^>]*>Medium</.test(html), 'preset Medium (16px) harus ada');
-    assert.ok(/data-fsize="20"[^>]*>Large</.test(html), 'preset Large (20px) harus ada');
+    assert.match(html, /data-fsize="14"[^>]*>Kecil</);
+    assert.match(html, /data-fsize="16"[^>]*>Sedang</);
+    assert.match(html, /data-fsize="20"[^>]*>Besar</);
   });
 
   await checkAsync('dashboard.js memetakan nilai lama ke preset terdekat & menyimpan klik preset', async () => {
@@ -246,7 +246,7 @@ function bootDashboardWithPresets(config = {}) {
 
     // Boot dengan config lama fontSize=22 -> snap ke Large (20px) tanpa menulis saat boot
     assert.strictEqual(ky.currentFontSize, 20);
-    assert.strictEqual(getEl('label-fsize-val').textContent, 'Large (20px)');
+    assert.strictEqual(getEl('label-fsize-val').textContent, 'Besar (20px)');
     assert.strictEqual(fsizeBtns[2].classList.contains('active'), true);
     assert.strictEqual(fetchLog.filter(f => f.method === 'POST').length, 0, 'boot tidak boleh menulis config');
 
@@ -254,7 +254,7 @@ function bootDashboardWithPresets(config = {}) {
     fsizeBtns[0].click();
     await new Promise(r => setImmediate(r));
     assert.strictEqual(ky.currentFontSize, 14);
-    assert.strictEqual(getEl('label-fsize-val').textContent, 'Small (14px)');
+    assert.strictEqual(getEl('label-fsize-val').textContent, 'Kecil (14px)');
     assert.ok(getEl('preview-frame').src.includes('fsize=14'), 'preview iframe harus menerima fsize=14');
     const posts = fetchLog.filter(f => f.url === '/api/config' && f.method === 'POST');
     assert.ok(posts.length >= 1, 'klik preset harus menyimpan ke /api/config');

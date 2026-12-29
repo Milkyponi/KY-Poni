@@ -8,10 +8,7 @@
  *   1. Pengguna lama (punya config.json)  -> menyambung otomatis.
  *   2. Pengguna baru (belum punya config) -> DIAM. Jangan menyambung ke kanal pengembang.
  *
- * Poin 2 ditemukan saat verifikasi akhir SOP §4 ("profil bersih: mulai dari default").
- * DEFAULT_CONFIG.target bernilai '@MilkyPoni' sebagai contoh di kolom input; tanpa guard
- * keberadaan config.json, setiap instalasi baru akan mencoba menyambung ke kanal
- * pengembang dan menampilkan "menunggu siaran" untuk kanal orang lain.
+ * Config versi lama bisa memuat contoh @MilkyPoni meski pengguna hanya mengubah tampilan.
  *
  * Run: node test/test_autoconnect.js
  */
@@ -45,14 +42,14 @@ function sleep(ms) {
  * Muat modul server dengan direktori config tertentu.
  * Modul di-cache Node, jadi tiap skenario memakai proses terpisah lewat child_process.
  */
-function probeAutoConnect(configDir, waitMs) {
+function probeAutoConnect(configDir, waitMs = 100) {
   const { execFileSync } = require('child_process');
   const script = `
     const { scheduleAutoConnect, youtubeIngest } = require(${JSON.stringify(
       path.join(__dirname, '../src/server.js')
     )});
     const events = [];
-    youtubeIngest.on('status_change', (s) => events.push(s.status));
+    youtubeIngest.connect = async (target) => events.push(target);
     scheduleAutoConnect({ delay: 50 });
     setTimeout(() => {
       const cfgPath = require('path').join(process.env.KY_PONI_CONFIG_HOME || '', 'config.json');
@@ -85,35 +82,37 @@ function probeAutoConnect(configDir, waitMs) {
     const dir = path.join(TMP_ROOT, 'fresh');
     fs.mkdirSync(dir, { recursive: true });
 
-    const r = probeAutoConnect(dir, 2500);
+    const r = probeAutoConnect(dir);
 
     assert.strictEqual(r.configExists, false, 'probe tidak boleh membuat config.json');
     assert.strictEqual(r.attempted, false, `auto-connect tidak boleh jalan, event: ${r.events.join(',')}`);
     assert.strictEqual(r.status, 'idle', `status harus tetap idle, dapat "${r.status}"`);
   });
 
-  // ── 2. Pengguna lama: config.json ada dengan target ───────────────────────────
-  await check('pengguna dengan config.json tersimpan -> auto-connect dijalankan', async () => {
-    const dir = path.join(TMP_ROOT, 'existing');
-    fs.mkdirSync(dir, { recursive: true });
-    // Target yang pasti tidak live supaya tes tidak bergantung pada siaran aktif,
-    // tetapi tetap membuktikan auto-connect MENCOBA. Status akhirnya 'waiting'.
-    fs.writeFileSync(
-      path.join(dir, 'config.json'),
-      JSON.stringify({ target: '@MilkyPoni', theme: 'persona5', layout: 'vertical' })
-    );
-
-    const r = probeAutoConnect(dir, 12000);
-
-    assert.strictEqual(r.attempted, true, 'auto-connect harus mencoba menyambung');
-    assert.strictEqual(r.configExists, true);
-    // 'waiting' = kanal dikenali tapi belum live; 'connected' bila kebetulan live.
-    assert(
-      ['waiting', 'connected', 'connecting'].includes(r.status),
-      `status tak terduga: ${r.status} (event: ${r.events.join(',')})`
-    );
-    assert(!r.events.includes('error'), `auto-connect tidak boleh gagal: ${r.events.join(',')}`);
+  const { ConfigManager } = require('../src/config_manager');
+  await check('simpan tampilan pertama tidak memilih kanal', async () => {
+    const dir = path.join(TMP_ROOT, 'scale');
+    const manager = new ConfigManager(TMP_ROOT, { env: { KY_PONI_CONFIG_HOME: dir } });
+    assert.strictEqual(manager.updateConfig({ scale: 110 }).target, '');
+    assert.deepStrictEqual(probeAutoConnect(dir).events, []);
+    manager.updateConfig({ target: '@MilkyPoni', targetConfirmed: true });
+    assert.deepStrictEqual(probeAutoConnect(dir).events, ['@MilkyPoni']);
   });
+
+  for (const [name, config, expected] of [
+    ['target lama', { target: '@old' }, ['@old']],
+    ['contoh lama', { target: '@MilkyPoni' }, []],
+    ['profil berbeda', { target: '@MilkyPoni', channelProfile: { handle: '@old' } }, []],
+    ['profil cocok', { target: '@MilkyPoni', channelProfile: { handle: '@MilkyPoni' } }, ['@MilkyPoni']],
+  ]) {
+    await check(name, async () => {
+      const dir = path.join(TMP_ROOT, name);
+      const manager = new ConfigManager(TMP_ROOT, { env: { KY_PONI_CONFIG_HOME: dir } });
+      fs.writeFileSync(manager.configPath, JSON.stringify(config));
+      manager.updateConfig({ scale: 110 });
+      assert.deepStrictEqual(probeAutoConnect(dir).events, expected);
+    });
+  }
 
   // ── 3. Target sampah tersimpan: dilewati, tidak crash ─────────────────────────
   await check('target tersimpan yang tidak valid dilewati tanpa crash', async () => {
@@ -124,7 +123,7 @@ function probeAutoConnect(configDir, waitMs) {
       JSON.stringify({ target: '!!! bukan target !!!', theme: 'persona5', layout: 'vertical' })
     );
 
-    const r = probeAutoConnect(dir, 2500);
+    const r = probeAutoConnect(dir);
 
     assert.strictEqual(r.status, 'idle', `harus tetap idle, dapat "${r.status}"`);
     assert.strictEqual(r.attempted, false, 'target tak valid tidak boleh memicu koneksi');
@@ -139,7 +138,7 @@ function probeAutoConnect(configDir, waitMs) {
       JSON.stringify({ target: '   ', theme: 'persona5', layout: 'vertical' })
     );
 
-    const r = probeAutoConnect(dir, 2500);
+    const r = probeAutoConnect(dir);
 
     assert.strictEqual(r.status, 'idle');
     assert.strictEqual(r.attempted, false);

@@ -20,6 +20,27 @@
        animasi masuk bukan lagi milik tema — berkas ini satu-satunya sumbernya. -->
   <link rel="stylesheet" href="/overlay_transitions.css">
   <style>
+    /* Tetap sembunyi tepat waktu saat tab latar menunda timer JavaScript. */
+    @keyframes hide-obs-test {
+      to { visibility: hidden; }
+    }
+
+    #obs-test-marker {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 9999;
+      background: #18151c;
+      border: 3px solid #f4c3dd;
+      border-radius: 8px;
+      color: white;
+      padding: .35em .65em;
+      font: bold clamp(18px, 6vmin, 64px) sans-serif;
+      white-space: nowrap;
+      animation: hide-obs-test 0s 4s forwards;
+    }
+
     /* Base fallbacks */
     html, body {
       margin: 0;

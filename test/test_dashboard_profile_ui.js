@@ -154,7 +154,7 @@ function bootDashboard(opts = {}) {
     switch (urlPath) {
       case '/api/config':
         if ((init.method || 'GET').toUpperCase() === 'POST') {
-          return json({ config: { ...config, ...(init.body ? JSON.parse(init.body) : {}) } });
+          return json({ success: true, config: { ...config, ...(init.body ? JSON.parse(init.body) : {}) } });
         }
         return json(config);
       case '/api/themes':
@@ -235,6 +235,7 @@ function bootDashboard(opts = {}) {
   get currentChannelProfile() { return currentChannelProfile; },
   get isBootstrapping() { return isBootstrapping; },
   applyStreamStatus,
+  saveUserConfig,
   renderChannelProfile,
   showTargetInputForm,
   pollStatus,
@@ -309,7 +310,7 @@ async function flush(rounds = 8) {
     const start = source.indexOf('function applyStreamStatus(');
     assert.notStrictEqual(start, -1, 'applyStreamStatus missing');
     const body = source.slice(start, source.indexOf('async function pollStatus(', start));
-    assert.ok(/if\s*\(\s*data\.profile\s*&&\s*!isEditingTarget\s*\)/.test(body),
+    assert.ok(/if\s*\(\s*data\.profile\s*&&\s*!isEditingTarget\b/.test(body),
       'background status must not re-render the profile card while the user is editing');
     assert.ok(!/if\s*\(\s*data\.profile\s*\)\s*\{/.test(body),
       'the unguarded `if (data.profile)` form must not come back');
@@ -367,6 +368,7 @@ async function flush(rounds = 8) {
 
     assert.strictEqual(h.getEl('yt-input-view').style.display, 'block',
       'heartbeat must NOT close the input form (this is the reported bug)');
+    assert.notStrictEqual(h.getEl('btn-connect').style.display, 'none', 'editing must permit switching channels');
     assert.strictEqual(h.getEl('yt-profile-view').style.display, 'none',
       'heartbeat must NOT re-show the old profile card');
     assert.strictEqual(h.getEl('yt-target').value, '@brand-new', 'typed handle must be preserved');
@@ -425,6 +427,45 @@ async function flush(rounds = 8) {
     assert.strictEqual(h.getEl('profile-title').textContent, 'OLD CHANNEL', 'card content must be intact');
   });
 
+  await checkAsync('An unconfirmed draft survives polling without changing the saved target', async () => {
+    const h = bootDashboard({ config: { target: '@old', targetConfirmed: true } });
+    await flush();
+    h.getEl('btn-edit-target').click();
+    assert.strictEqual(h.getEl('btn-cancel-edit').style.display, 'inline-flex');
+    const input = h.getEl('yt-target');
+    input.value = '@draft';
+    input.fire('input');
+    await h.ky.pollStatus();
+    h.getEl('input-scale').value = '110';
+    await h.ky.saveUserConfig();
+    const post = h.fetchLog.find(r => r.url === '/api/config' && r.method === 'POST');
+    assert.ok(post);
+    assert.ok(!('target' in JSON.parse(post.body)));
+    h.getEl('btn-cancel-edit').click();
+    assert.strictEqual(input.value, '@old');
+    assert.strictEqual(h.getEl('profile-title').textContent, '@old');
+  });
+
+  await checkAsync('The former example can be confirmed once, even without a profile', async () => {
+    const config = { target: '@MilkyPoni', targetConfirmed: false };
+    const h = bootDashboard({ config, connectResult: { ok: true } });
+    await flush();
+    assert.strictEqual(h.getEl('yt-input-view').style.display, 'block');
+    assert.match(h.getEl('btn-connect').textContent, /Hubungkan ulang/);
+    const pending = h.getEl('btn-connect').listeners.click[0]();
+    assert.strictEqual(h.getEl('btn-cancel-edit').disabled, true);
+    assert.strictEqual(h.getEl('yt-target').disabled, true);
+    await pending;
+    assert.strictEqual(h.getEl('btn-cancel-edit').disabled, false);
+    assert.strictEqual(h.getEl('yt-target').disabled, false);
+    await flush();
+    const post = h.fetchLog.find(r => r.url === '/api/config' && r.method === 'POST');
+    assert.strictEqual(JSON.parse(post.body).targetConfirmed, true);
+    const next = bootDashboard({ config: { ...config, ...JSON.parse(post.body) } });
+    await flush();
+    assert.strictEqual(next.getEl('profile-title').textContent, '@MilkyPoni');
+  });
+
   await checkAsync('After cancel, background polling may render the card again', async () => {
     const saved = { target: '@old', channelProfile: { title: 'OLD CHANNEL', handle: '@old' } };
     const h = bootDashboard({
@@ -477,13 +518,22 @@ async function flush(rounds = 8) {
     assert.strictEqual(h.getEl('yt-input-view').style.display, 'block', 'form must stay open after a failed connect');
     assert.strictEqual(h.getEl('yt-target').value, '@typo', 'the typed handle must not be wiped');
     assert.strictEqual(h.getEl('btn-connect').disabled, false, 'connect button must be re-enabled in finally');
+    await h.ky.saveUserConfig();
+    const writes = h.fetchLog.filter(r => r.url === '/api/config' && r.method === 'POST');
+    assert.ok(writes.every(r => !('target' in JSON.parse(r.body))));
+    h.getEl('btn-cancel-edit').click();
+    h.ky.applyStreamStatus({ status: 'connected', target: '@typo', profile: { handle: '@typo' } });
+    assert.strictEqual(h.ky.currentChannelProfile.handle, '@old');
+    h.ky.applyStreamStatus({ status: 'error', target: '@typo', profile: { handle: '@typo' } });
+    assert.strictEqual(h.ky.currentChannelProfile.handle, '@old');
+    assert.strictEqual(h.getEl('profile-title').textContent, 'OLD CHANNEL');
   });
 
   await checkAsync('First run (no saved target) does not lock out autoconnect', async () => {
     // No channelProfile and the default target: the empty form is the resting state.
     // If boot raised the lock, an autoconnect SYSTEM_STATUS could never paint the card.
     const h = bootDashboard({
-      config: { target: '@MilkyPoni' },
+      config: { target: '' },
       status: { status: 'waiting', target: '@autoconnect', profile: { title: 'AUTOCONNECTED', handle: '@autoconnect' } },
     });
     await flush();
