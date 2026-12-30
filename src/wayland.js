@@ -13,7 +13,7 @@ function relaunchOptions(argv, appImage) {
 }
 
 // Only observe the first hidden frame. Never restart a running broadcaster.
-function watchStartup(app, win, grace = 450, timeout = 5000) {
+function watchStartup(app, win, grace = 2000, timeout = 5000) {
   return new Promise(resolve => {
     let crashes = 0;
     let quiet;
@@ -26,15 +26,14 @@ function watchStartup(app, win, grace = 450, timeout = 5000) {
       resolve(failed);
     }
     function onFrame() {
-      quiet = setTimeout(() => finish(false), grace);
+      // A frame can paint before Chromium reports its first GPU crash.
+      // Once a crash is observed, keep listening until the original deadline.
+      if (crashes === 0) quiet = setTimeout(() => finish(false), grace);
     }
     function onExit(_, { type, reason }) {
       if (type !== 'GPU' || !['crashed', 'abnormal-exit', 'launch-failed'].includes(reason)) return;
+      clearTimeout(quiet);
       if (++crashes >= 2) finish(true);
-      else if (quiet) {
-        clearTimeout(quiet);
-        onFrame();
-      }
     }
     app.on('child-process-gone', onExit);
     win.once('ready-to-show', onFrame);

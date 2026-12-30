@@ -33,5 +33,38 @@ console.log('[PASS] Relaunch keeps AppImage and arguments, cannot loop');
     assert.equal(win.listenerCount('ready-to-show'), 0);
     assert.equal(gone('GPU', 'crashed'), false);
   }
+  for (const beforeFrame of [true, false]) {
+    const app = new EventEmitter();
+    const win = new EventEmitter();
+    const crash = () => app.emit('child-process-gone', {}, { type: 'GPU', reason: 'crashed' });
+    const ready = watchStartup(app, win, 10, 100);
+    if (beforeFrame) crash();
+    win.emit('ready-to-show');
+    if (!beforeFrame) crash();
+    setTimeout(crash, 30);
+    assert.equal(await ready, true, 'first crash must cancel the short healthy path');
+  }
+  console.log('[PASS] A single crash on either side of the first frame extends observation');
   console.log('[PASS] Two startup crashes required, no restart after startup or timeout');
 })();
+
+// Reproduce the delayed GPU exits seen on Wayland. A ready frame alone
+// doesn't mean the GPU process has survived initialization.
+async function delayedCrashes() {
+  const app = new EventEmitter();
+  const win = new EventEmitter();
+  const crash = () => app.emit('child-process-gone', {}, { type: 'GPU', reason: 'crashed' });
+  const ready = watchStartup(app, win);
+  win.emit('ready-to-show');
+  const first = setTimeout(crash, 802);
+  const second = setTimeout(crash, 2038);
+  try {
+    assert.equal(await ready, true, 'missed delayed GPU failures after the first frame');
+    assert.equal(crash(), false, 'no crash monitor may outlive startup');
+    console.log('[PASS] Delayed Wayland GPU exits after ready-to-show activate fallback');
+  } finally {
+    clearTimeout(first);
+    clearTimeout(second);
+  }
+}
+delayedCrashes();
