@@ -68,7 +68,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 
 function parseJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
     let bytes = 0;
     let settled = false;
 
@@ -89,15 +89,15 @@ function parseJsonBody(req) {
         fail(err);
         return;
       }
-      body += chunk;
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     });
 
     req.on('end', () => {
       if (settled) return;
       settled = true;
-      if (!body) return resolve({});
+      if (!bytes) return resolve({});
       try {
-        resolve(JSON.parse(body));
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch (err) {
         reject(new Error(`JSON body tidak valid: ${err.message}`));
       }

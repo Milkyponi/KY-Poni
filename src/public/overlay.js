@@ -717,6 +717,23 @@
         return;
       }
 
+      if (payload.type === 'SYSTEM_STATUS' || payload.type === 'LIVE_STATE') {
+        if (!isPreview && payload.data && typeof payload.data.hidden === 'boolean') {
+          // Keep measuring layout and expiring messages while OBS is hidden.
+          if (payload.data.hidden) canvas.style.setProperty('opacity', '0', 'important');
+          else canvas.style.removeProperty('opacity');
+        }
+        return;
+      }
+
+      if (payload.type === 'OVERLAY_CLEAR') {
+        if (isPreview) return;
+        pending = [];
+        visible = [];
+        flow.replaceChildren();
+        return;
+      }
+
       if (payload.type === 'OVERLAY_TEST') {
         // Di luar antrean agar TES tidak menggusur chat atau ikut Tahan Chat.
         if (isPreview) return;

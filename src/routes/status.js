@@ -2,10 +2,47 @@
  * KY-Poni - Status, Version & Lifecycle Routes
  */
 
-const { sendJson } = require('./helpers');
+const { sendJson, sendError, parseJsonBody, sendBodyError } = require('./helpers');
 
 function handleStatusRoutes(req, res, pathname, ctx) {
-  const { streamStatus, pkg } = ctx;
+  const { streamStatus, pkg, live, broadcast } = ctx;
+
+  if (pathname === '/api/live') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'GET') {
+      sendJson(res, 200, live.snapshot());
+    } else if (req.method === 'POST') {
+      // Dispatcher expects a synchronous handled flag for status routes.
+      parseJsonBody(req).then(body => {
+        switch (body?.action) {
+          case 'test':
+            if (typeof body.text !== 'string' || body.text.length > 4000) {
+              return sendError(res, 400, 'Teks uji maksimal 4000 karakter.');
+            }
+            return sendJson(res, 200, live.test(body));
+          case 'pause':
+          case 'resume':
+            live.paused = body.action === 'pause';
+            break;
+          case 'hide':
+          case 'show':
+            live.hidden = body.action === 'hide';
+            break;
+          case 'clear':
+            broadcast({ type: 'OVERLAY_CLEAR' });
+            break;
+          default:
+            return sendError(res, 400, 'Aksi live tidak dikenal.');
+        }
+        const data = live.snapshot();
+        broadcast({ type: 'LIVE_STATE', data });
+        sendJson(res, 200, data);
+      }).catch(err => sendBodyError(res, err));
+    } else {
+      sendError(res, 405, 'Gunakan GET atau POST.');
+    }
+    return true;
+  }
 
   if (pathname === '/api/status' && req.method === 'GET') {
     sendJson(res, 200, streamStatus());

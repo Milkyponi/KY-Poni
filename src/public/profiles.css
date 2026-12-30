@@ -1,0 +1,60 @@
+/* Keep room for the theme picker in the fixed-width Studio sidebar. */
+#profile-tools {
+  flex: none;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#profile-tools [hidden],
+#backup-tools [hidden],
+#profile-tools p:empty,
+#backup-status:empty { display: none; }
+
+#profile-tools .btn {
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+#profile-select {
+  flex: 1;
+  min-width: 64px;
+  height: 32px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+#profile-select:hover { border-color: var(--border-strong); }
+#profile-select:disabled { cursor: wait; }
+#profile-status { flex: 1; color: var(--text-sec); }
+#profile-status[data-dirty="true"], #profile-warning { color: var(--amber); }
+#profile-error { color: var(--red-text); }
+#profile-tools p, #backup-status { overflow-wrap: anywhere; }
+#backup-status { font-size: 13px; color: var(--text-main); }
+
+#profile-dialog {
+  width: min(360px, 90vw);
+  margin: auto;
+  padding: 20px;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+#profile-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+#profile-form { display: grid; gap: 10px; }
+#profile-form .profile-row { justify-content: flex-end; }
+
+:is(#profile-tools, #backup-tools) :focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}

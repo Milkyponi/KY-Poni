@@ -13,7 +13,7 @@ const { installLiveChatShim } = require('./innertube_live_source');
 // WAJIB dipanggil sebelum LiveChat.start() mana pun.
 // Sejak Nov 2026 YouTube menyajikan `<link rel="canonical" href="undefined">`, sehingga
 // youtube-chat (rilis terakhir 2022) gagal menemukan liveId dan SEMUA jalur koneksi mati —
-// termasuk v1.0.1 yang sudah dirilis. Shim ini mengganti hanya fungsi pengambil opsi awal.
+// termasuk v1.0.1 yang sudah dirilis. Shim juga mempertahankan penanda event membership dari YouTube.
 installLiveChatShim();
 
 // Set global timeout on axios so requests don't hang indefinitely during network RTO
@@ -543,13 +543,13 @@ class YouTubeChatIngest extends EventEmitter {
     const badges = [];
     if (item.isOwner) badges.push({ type: 'owner', label: 'OWNER' });
     if (item.isModerator) badges.push({ type: 'mod', label: 'MOD' });
-    if (item.isMembership) badges.push({ type: 'member', label: 'MEMBER' });
+    if (item.isMembership || item.isMembershipEvent) badges.push({ type: 'member', label: 'MEMBER' });
     if (item.isVerified) badges.push({ type: 'verified', label: 'VERIFIED' });
 
     // Identify message type
     let type = 'chat';
     if (item.superchat) type = 'superchat';
-    else if (item.isMembership && rawText.toLowerCase().includes('welcome')) type = 'membership';
+    else if (item.isMembershipEvent) type = 'membership';
 
     return {
       id: item.id || `msg_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,

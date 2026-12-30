@@ -4,8 +4,23 @@
 
 const { sendJson, sendError, parseJsonBody, sendBodyError } = require('./helpers');
 
+const { profileAction } = require('../profiles');
+const { DEFAULT_CONFIG } = require('../config_manager');
+
 async function handleConfigRoutes(req, res, pathname, ctx) {
   const { configManager, broadcast } = ctx;
+
+  if (pathname === '/api/profiles' && ['GET', 'POST'].includes(req.method)) {
+    try {
+      const body = req.method === 'GET' ? { action: 'list' } : await parseJsonBody(req);
+      const result = profileAction(configManager, DEFAULT_CONFIG, body);
+      if (!result.data && body.action !== 'list') broadcastConfigUpdate(result.config, broadcast);
+      sendJson(res, 200, result);
+    } catch (err) {
+      sendBodyError(res, err);
+    }
+    return true;
+  }
 
   if (pathname === '/api/config') {
     if (req.method === 'GET') {
@@ -61,6 +76,8 @@ function broadcastConfigUpdate(config, broadcast) {
   const safeConfig = { ...config };
   delete safeConfig.target; // tidak relevan bagi overlay
   delete safeConfig.targetConfirmed;
+  delete safeConfig.filters;
+  delete safeConfig.profiles;
   delete safeConfig.themePreferences;
   delete safeConfig.rememberThemePreferences;
   delete safeConfig.channelProfile; // tidak relevan bagi overlay

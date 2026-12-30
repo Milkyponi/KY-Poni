@@ -49,6 +49,22 @@ Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di d
 
 URL overlay bersifat statis. Setelah terpasang sekali di OBS, kamu tidak perlu mengganti URL saat berganti tema atau mengubah tampilan. Perubahan kosmetik (skala, ukuran teks, font, warna, transisi, Auto-Hide) diterapkan langsung tanpa memuat ulang source, sedangkan perubahan tema, arah aliran, atau sudut layar menyegarkan overlay secara otomatis. URL lama yang masih memakai query string (seperti `/overlay?theme=persona5`) tetap bekerja dan mengikuti konfigurasi aktif dari aplikasi.
 
+## Profil siaran
+
+Studio memakai tampilan sebelumnya sebagai profil **Utama**. Atur tampilan lalu pilih **Baru** untuk membuat profil. Gunakan pemilih profil untuk berganti tanpa mengubah kanal atau URL OBS. Studio tetap menyimpan perubahan tampilan secara otomatis. Klik **Simpan** di samping nama profil untuk memperbarui profil tersebut.
+
+**Kelola** menyediakan duplikasi, ganti nama, hapus, reset tata letak, reset teks dan muat ulang profil. **Urungkan** memulihkan satu perubahan tampilan terakhir dalam sesi. Bila tema profil belum terpasang, pasang melalui Katalog.
+
+Di **Pengaturan → Cadangan KY-Poni**, ekspor semua profil beserta tampilan dan filter, atau ekspor satu profil tersimpan. JSON tidak memuat kanal yang terhubung atau berkas tema. Cadangan lengkap mencakup daftar pengguna yang disaring. Periksa isinya sebelum berbagi. Impor profil menambahkan profil baru. Impor lengkap mengganti pengaturan. **Batalkan impor terakhir** memulihkan kondisi sebelum impor.
+
+## Kendali OBS dan filter
+
+- **Jeda** melewati pesan baru sampai **Lanjutkan** ditekan. Pesan selama jeda tidak diputar ulang.
+- **Sembunyikan** membuat overlay transparan. Pesan dan waktu tampil tetap berjalan. **Tampilkan** mengembalikan tampilan.
+- **Bersihkan OBS** mengosongkan pesan dan antrean di overlay eksternal. **Bersihkan Preview** hanya berlaku di Studio.
+- Di **Pengaturan → Filter chat**, isi satu kata, frasa atau pengirim per baris. Nilai 0 mematikan batas emoji atau duplikat. Pengecualian peran berlaku untuk seluruh filter. Pilih peran untuk menguji contoh pesan lalu klik **Simpan filter**. Filter lokal tidak menghapus chat di YouTube.
+- Klik status koneksi untuk memeriksa statistik sesi. Jumlah yang dikirim ke overlay mencakup pesan saat overlay tersembunyi. KY-Poni tidak bisa memastikan apakah sumber sedang terlihat di OBS. Statistik hanya ada di memori.
+
 ## Tampilan tiap tema
 
 KY-Poni mengingat font, ukuran teks, warna teks, dan warna nama jika tersedia. Pilihan ini berlaku untuk tema bawaan dan tema unduhan. Posisi, skala, arah aliran, transisi, dan timer tetap sama saat berganti tema.

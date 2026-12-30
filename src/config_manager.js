@@ -17,7 +17,11 @@ const path = require('path');
 const os = require('os');
 const { legacyIdToCanonical, isLegacyThemeId } = require('./theme_ids');
 
+const { sanitizeFilters } = require('./chat_filter');
+const { defaultProfiles } = require('./profiles');
+
 const DEFAULT_CONFIG = {
+  filters: sanitizeFilters({}),
   target: '',
   targetConfirmed: false,
   channelProfile: null,
@@ -156,7 +160,12 @@ class ConfigManager {
     }
   }
 
-  getConfig() {
+  getConfig(includeProfiles = false) {
+    const defaults = () => {
+      const config = { ...DEFAULT_CONFIG, filters: sanitizeFilters({}) };
+      if (includeProfiles) config.profiles = defaultProfiles(config);
+      return config;
+    };
     try {
       if (fs.existsSync(this.configPath)) {
         // Tolak berkas yang jelas rusak/terlalu besar (mis. tersisa payload uji)
@@ -164,7 +173,7 @@ class ConfigManager {
         const stat = fs.statSync(this.configPath);
         if (stat.size > 256 * 1024) {
           console.warn(`[KY-Poni ConfigManager] config.json terlalu besar (${stat.size} byte), memakai default.`);
-          return { ...DEFAULT_CONFIG };
+          return defaults();
         }
 
         const raw = fs.readFileSync(this.configPath, 'utf-8');
@@ -194,6 +203,8 @@ class ConfigManager {
           clean.theme = legacyIdToCanonical(clean.theme);
         }
         const config = { ...DEFAULT_CONFIG, ...clean };
+        config.filters = sanitizeFilters(clean.filters);
+        if (includeProfiles) config.profiles = parsed.profiles ?? defaultProfiles(config);
         config.rememberThemePreferences = clean.rememberThemePreferences !== false;
         // v1.5.2 hanya punya tampilan aktif. Migrasi di memori sampai simpan berikutnya.
         config.themePreferences = sanitizeThemePreferences(clean.themePreferences ?? { [config.theme]: config });
@@ -202,7 +213,7 @@ class ConfigManager {
     } catch (e) {
       console.warn('[KY-Poni ConfigManager] Error reading config file, using default:', e.message);
     }
-    return { ...DEFAULT_CONFIG };
+    return defaults();
   }
 
   /**
@@ -216,7 +227,7 @@ class ConfigManager {
    * (terjadi sungguhan saat uji batas body). Nilai juga dipangkas sesuai tipe.
    */
   updateConfig(updates) {
-    const current = this.getConfig();
+    const current = this.getConfig(true);
     const sanitized = this.sanitizeUpdates(updates);
     const updated = { ...current, ...sanitized };
     // A Studio only owns the themes it edited. Null resets one theme.
@@ -232,6 +243,7 @@ class ConfigManager {
     if (!updated.target) updated.targetConfirmed = false;
     try {
       this.writeAtomic(updated);
+      delete updated.profiles;
       return updated;
     } catch (e) {
       throw new Error(`Gagal menyimpan konfigurasi: ${e.message}`);
@@ -246,6 +258,7 @@ class ConfigManager {
   sanitizeUpdates(updates) {
     if (!updates || typeof updates !== 'object') return {};
     const out = sanitizeThemeLook(updates);
+    if ('filters' in updates) out.filters = sanitizeFilters(updates.filters);
     if (typeof updates.rememberThemePreferences === 'boolean') {
       out.rememberThemePreferences = updates.rememberThemePreferences;
     }
@@ -290,7 +303,10 @@ class ConfigManager {
       // dibaca kembali. Akibatnya ada dua representasi untuk satu tema yang sama:
       // nilai di disk/payload tulis berbeda dari nilai yang dibaca/dibagikan. Sekarang
       // satu bentuk saja, jadi disk, GET, dan broadcast selalu sepakat.
-      if (v !== undefined) out.theme = legacyIdToCanonical(v);
+      // Folder tema manual boleh memakai spasi. Tolak pemisah path dan traversal.
+      if (v?.trim() && !/[\\/\x00-\x1f\x7f]/.test(v) && !v.includes('..') && !Object.hasOwn(Object.prototype, v)) {
+        out.theme = legacyIdToCanonical(v);
+      }
     }
     if ('layout' in updates) {
       if (typeof updates.layout === 'string') {
@@ -334,22 +350,27 @@ class ConfigManager {
     }
   }
 
-  writeAtomic(payload) {
-    const dir = path.dirname(this.configPath);
+  serializeConfig(payload) {
+    const json = JSON.stringify(payload, null, 2);
+    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Ukuran konfigurasi melebihi 256 KB.');
+    return json;
+  }
+
+  writeAtomic(payload, destination = this.configPath) {
+    const dir = path.dirname(destination);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    const tmpPath = `${this.configPath}.tmp-${process.pid}-${Date.now()}`;
-    const json = JSON.stringify(payload, null, 2);
-    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Ukuran konfigurasi melebihi 256 KB.');
+    const tmpPath = `${destination}.tmp-${process.pid}-${Date.now()}`;
+    const json = this.serializeConfig(payload);
     fs.writeFileSync(tmpPath, json, 'utf-8');
     try {
-      fs.renameSync(tmpPath, this.configPath);
+      fs.renameSync(tmpPath, destination);
     } catch (e) {
       // Windows can hold a transient lock (antivirus / Explorer preview) on the target.
       // Fall back to a direct overwrite before giving up entirely.
       try { fs.unlinkSync(tmpPath); } catch (cleanupErr) { /* ignore */ }
-      fs.writeFileSync(this.configPath, json, 'utf-8');
+      fs.writeFileSync(destination, json, 'utf-8');
     }
   }
 }

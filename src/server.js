@@ -8,6 +8,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { YouTubeChatIngest } = require('./youtube_ingest');
 const { ThemeManager } = require('./theme_manager');
+const { LiveSession } = require('./live_session');
 const { ConfigManager } = require('./config_manager');
 const { AppUpdater } = require('./updater');
 const { dispatchRequest } = require('./routes');
@@ -23,6 +24,7 @@ const PACKAGES_DIR = path.join(__dirname, 'catalog', 'packages');
 const youtubeIngest = new YouTubeChatIngest();
 const themeManager = new ThemeManager(path.join(PUBLIC_DIR, 'themes'), CATALOG_PATH);
 const configManager = new ConfigManager(__dirname);
+const live = new LiveSession(configManager.getConfig().filters);
 const appUpdater = new AppUpdater(pkg.version);
 
 // Create HTTP Server
@@ -34,6 +36,7 @@ const server = http.createServer((req, res) => {
     appUpdater,
     broadcast,
     streamStatus,
+    live,
     PUBLIC_DIR,
     PACKAGES_DIR,
     PORT,
@@ -66,6 +69,8 @@ function streamStatus() {
     profile: youtubeIngest.channelProfile || null,
     messageCount: youtubeIngest.messageCount,
     lastMessageAt: youtubeIngest.lastMessageAt,
+    hidden: live.hidden,
+    paused: live.paused,
     overlayCount: externalOverlays.size,
     version: pkg.version,
   };
@@ -108,6 +113,8 @@ wss.on('connection', (ws) => {
 
 // Broadcast Helper
 function broadcast(payload) {
+  // Reload only after a configuration write. Never read disk on the chat path.
+  if (payload.type === 'CONFIG_UPDATED') live.updateFilters(configManager.getConfig().filters);
   const json = JSON.stringify(payload);
   for (const client of connectedClients) {
     if (client.readyState === 1 /* OPEN */) {
@@ -118,10 +125,12 @@ function broadcast(payload) {
 
 // Hook YouTube Ingest Events to WebSocket Broadcaster
 youtubeIngest.on('message', (item) => {
+  if (!live.receive(item)) return;
   broadcast({ type: 'CHAT_MESSAGE', data: item, lastMessageAt: youtubeIngest.lastMessageAt });
 });
 
 youtubeIngest.on('status_change', (statusData) => {
+  live.status(statusData.status, statusData.liveId || youtubeIngest.activeLiveId);
   broadcast({ type: 'SYSTEM_STATUS', data: { ...streamStatus(), ...statusData } });
 });
 

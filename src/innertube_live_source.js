@@ -23,9 +23,10 @@
  *
  * PENDEKATAN
  * ----------
- * Hanya SATU fungsi yang diganti: `fetchLivePage` — pengambil opsi awal. Fungsi lain
+ * Fungsi yang diganti: `fetchLivePage` — pengambil opsi awal. Fungsi lain
  * (`fetchChat` dan seluruh parser actions/badges/superchat) tetap milik pustaka, karena
  * format respons `live_chat/get_live_chat` tidak berubah dan masih bekerja.
+ * Pembungkus parser mempertahankan penanda event membership yang hilang saat parsing.
  *
  * Penggantinya memakai endpoint publik YouTube, tanpa scraping HTML dan tanpa kredensial:
  *   1. POST /youtubei/v1/navigation/resolve_url  → videoId siaran yang sedang aktif
@@ -154,6 +155,28 @@ async function fetchLiveChatOptions(target, options = {}) {
   };
 }
 
+// youtube-chat maps the author badge to isMembership but drops the renderer
+// kind. Join by ID within one response because the parser skips unknown actions.
+function preserveMembershipEvents() {
+  const parser = require('youtube-chat/dist/parser');
+  const parse = parser.parseChatData;
+  if (typeof parse !== 'function') return;
+  parser.parseChatData = function (data) {
+    const result = parse(data);
+    const ids = new Set();
+    for (const action of data.continuationContents?.liveChatContinuation?.actions || []) {
+      const id = action.addChatItemAction?.item?.liveChatMembershipItemRenderer?.id;
+      if (id) ids.add(id);
+    }
+    if (ids.size) {
+      for (const item of result[0]) {
+        if (ids.has(item.id)) item.isMembershipEvent = true;
+      }
+    }
+    return result;
+  };
+}
+
 let shimInstalled = false;
 
 /**
@@ -171,6 +194,11 @@ function installLiveChatShim() {
       return false;
     }
     requests.fetchLivePage = (id) => fetchLiveChatOptions(id);
+    try {
+      preserveMembershipEvents();
+    } catch (err) {
+      console.warn('[KY-Poni Compat] Metadata membership tidak tersedia:', err.message);
+    }
     shimInstalled = true;
     console.log('[KY-Poni Compat] fetchLivePage diganti jalur InnerTube (tag canonical YouTube rusak).');
     return true;

@@ -926,6 +926,7 @@ function updateOverlayParams() {
  */
 function scheduleSave() {
   if (isBootstrapping) return;
+  profileTools?.pending();
   showSaveState('Menunggu simpan…');
   if (saveConfigTimeout) clearTimeout(saveConfigTimeout);
   saveConfigTimeout = setTimeout(saveUserConfig, 500);
@@ -978,7 +979,58 @@ if (ytTargetInput) {
 // `lastKnownConfig` adalah snapshot terakhir yang diketahui benar (dari server). Field yang
 // nilainya masih sama dengan snapshot tidak ikut dikirim, sehingga tidak mungkin menimpa.
 let lastKnownConfig = null;
-let saveQueue = Promise.resolve();
+let saveQueue = Promise.resolve(true);
+let profileTools;
+let undoPatch;
+
+// Only revert the display fields touched by this edit. Other Studio windows
+// may have saved unrelated theme preferences while this one was open.
+function rememberEdit(before, after) {
+  const patch = {};
+  for (const key of ['theme', 'layout', 'pos', 'scale', 'fade', 'keep', 'transition',
+    'fontFamily', 'fontSize', 'textColor', 'nameVariant', 'rememberThemePreferences']) {
+    if (before[key] !== after[key]) patch[key] = before[key];
+  }
+  const oldLooks = before.themePreferences || {};
+  const looks = after.themePreferences || {};
+  for (const id of new Set([...Object.keys(oldLooks), ...Object.keys(looks)])) {
+    if (JSON.stringify(oldLooks[id]) !== JSON.stringify(looks[id])) {
+      patch.themePreferences ??= {};
+      patch.themePreferences[id] = oldLooks[id] ?? null;
+    }
+  }
+  if (Object.keys(patch).length) undoPatch = patch;
+}
+
+async function applyProfile(config, action) {
+  if (['resetLayout', 'resetText'].includes(action)) rememberEdit(lastKnownConfig, config);
+  else if (!['save', 'rename'].includes(action)) undoPatch = null;
+
+  isBootstrapping = true;
+  try {
+    if (!installedThemesMap.has(config.theme)) selectTheme.value = selectTheme.options[0].value;
+    await applyConfigToUI(config, true);
+    lastKnownConfig = config;
+    renderCatalogGrid();
+    if (action === 'import' || action === 'restore') {
+      document.dispatchEvent(new CustomEvent('ky:config', { detail: config }));
+    }
+  } finally {
+    isBootstrapping = false;
+  }
+}
+
+async function undoStudioEdit() {
+  if (!undoPatch) return;
+  const res = await fetch('/api/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(undoPatch), signal: AbortSignal.timeout(8000),
+  });
+  const saved = await res.json();
+  if (!res.ok || !saved.success || !saved.config) throw new Error('Gagal mengurungkan perubahan.');
+  await applyProfile(saved.config, 'undo');
+}
+
 let saveRevision = 0;
 // Respons bisa hilang setelah server menulis berkas. Kirim ulang hanya
 // kolom yang belum terkonfirmasi, sekalipun nilainya kembali seperti semula.
@@ -1044,6 +1096,7 @@ async function saveUserConfig() {
   const ok = await saveQueue;
   if (revision === saveRevision && !saveConfigTimeout) {
     showSaveState(ok ? 'Tersimpan' : 'Gagal simpan', !ok);
+    if (ok) profileTools?.refresh();
   }
   return ok;
 }
@@ -1083,6 +1136,7 @@ async function persistChanges({ themePreferences: looks, clearThemePreferences: 
   }
   if (reset) clearThemePreferences = false;
   // Compare future edits against this Studio's snapshot, not another tab's changes.
+  rememberEdit(lastKnownConfig, { ...lastKnownConfig, ...current, themePreferences: looks });
   lastKnownConfig = { ...saved.config, themePreferences: looks };
   pendingThemes.clear();
   unconfirmed.clear();
@@ -1111,16 +1165,18 @@ async function loadSavedConfig() {
  * Contains zero network writes and zero persistence side effects.
  * @param {object} cfg configuration as returned by GET /api/config
  */
-async function applyConfigToUI(cfg) {
+async function applyConfigToUI(cfg, displayOnly = false) {
   if (!cfg) return;
   rememberThemePreferences = cfg.rememberThemePreferences !== false;
   if (rememberToggle) rememberToggle.checked = rememberThemePreferences;
   themePreferences = { ...cfg.themePreferences };
 
-  currentTarget = cfg.target || '';
-  targetConfirmed = !!currentTarget && cfg.targetConfirmed !== false;
-  currentChannelProfile = cfg.channelProfile || null;
-  if (ytTargetInput) ytTargetInput.value = currentTarget;
+  if (!displayOnly) {
+    currentTarget = cfg.target || '';
+    targetConfirmed = !!currentTarget && cfg.targetConfirmed !== false;
+    currentChannelProfile = cfg.channelProfile || null;
+    if (ytTargetInput) ytTargetInput.value = currentTarget;
+  }
   if (cfg.theme && selectTheme) {
     // Only assign when the option genuinely exists; keeps the current selection otherwise.
     if (Array.from(selectTheme.options).some(o => o.value === cfg.theme)) {
@@ -1165,15 +1221,16 @@ async function applyConfigToUI(cfg) {
     applyThemePresets(selectTheme.value);
   }
 
-  if (targetConfirmed) {
-    renderChannelProfile(currentChannelProfile, currentTarget);
-  } else {
-    if (currentTarget) btnConnect.textContent = 'Hubungkan ulang';
-    // Belum ada target tersimpan: form kosong adalah keadaan diam, bukan sesi edit.
-    // Jangan pasang kunci supaya autoconnect tetap boleh menggambar kartu profil.
-    showTargetInputForm(false, false);
+  if (!displayOnly) {
+    if (targetConfirmed) {
+      renderChannelProfile(currentChannelProfile, currentTarget);
+    } else {
+      if (currentTarget) btnConnect.textContent = 'Hubungkan ulang';
+      // Belum ada target tersimpan: form kosong adalah keadaan diam, bukan sesi edit.
+      // Jangan pasang kunci supaya autoconnect tetap boleh menggambar kartu profil.
+      showTargetInputForm(false, false);
+    }
   }
-
   syncStudioVisualControls();
   updateOverlayParams();
 }
@@ -2427,6 +2484,14 @@ function setupUpdaterWS() {
       lastKnownConfig = { ...savedCfg };
       isBootstrapping = false;
       showSaveState('Siap');
+      profileTools = window.mountProfiles?.({
+        hasTheme: id => installedThemesMap.has(id),
+        canUndo: () => Boolean(undoPatch),
+        flush: () => saveConfigTimeout ? saveUserConfig() : saveQueue,
+        apply: applyProfile,
+        undo: undoStudioEdit,
+      });
+      profileTools?.refresh();
       document.querySelectorAll('.tab-content').forEach(panel => { panel.inert = false; });
     } else {
       throw new Error('Setelan belum terbaca.');
