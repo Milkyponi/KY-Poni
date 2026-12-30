@@ -28,6 +28,7 @@ class YouTubeChatIngest extends EventEmitter {
     this.status = 'idle'; // 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error'
     this.currentTarget = null;
     this.activeLiveId = null;
+    this.lastMessageAt = null;
     this.activeChannelId = null;
     this.channelProfile = null;
     this.messageCount = 0;
@@ -94,6 +95,7 @@ class YouTubeChatIngest extends EventEmitter {
   syncDedupScope(liveId) {
     if (!liveId) return;
     if (this.seenLiveId !== liveId) {
+      this.lastMessageAt = null;
       this.seenLiveId = liveId;
       this.seenMessageIds.clear();
     }
@@ -167,6 +169,7 @@ class YouTubeChatIngest extends EventEmitter {
       this.channelProfile = null;
       this.activeChannelId = null;
       this.activeLiveId = null;
+      this.lastMessageAt = null;
     }
     this.currentTarget = rawTarget;
     this.emit('status_change', { status: this.status, target: this.currentTarget, profile: this.channelProfile });
@@ -271,6 +274,8 @@ class YouTubeChatIngest extends EventEmitter {
    * siaran dimulai, lalu sambungkan otomatis tanpa campur tangan pengguna.
    */
   enterWaitingForLive(rawTarget, descriptor) {
+    this.activeLiveId = null;
+    this.lastMessageAt = null;
     this.status = 'waiting';
     this.clearWaitPoll();
     this.clearReconnectTimer();
@@ -412,6 +417,7 @@ class YouTubeChatIngest extends EventEmitter {
     this.invalidateActiveSession('User requested disconnect');
     this.status = 'idle';
     this.activeLiveId = null;
+    this.lastMessageAt = null;
     this.activeChannelId = null;
     this.consecutiveErrors = 0;
     this.reconnectAttempts = 0;
@@ -461,7 +467,6 @@ class YouTubeChatIngest extends EventEmitter {
 
       if (canWait) {
         console.log('[KY-Poni YouTube] Siaran berakhir. Beralih ke mode menunggu siaran berikutnya.');
-        this.activeLiveId = null;
         this.enterWaitingForLive(this.currentTarget, descriptor);
       } else {
         console.warn('[KY-Poni YouTube] Stream ended unexpectedly. Self-healing reconnect scheduled...');
@@ -489,6 +494,7 @@ class YouTubeChatIngest extends EventEmitter {
 
       this.messageCount++;
       const standardized = this.standardizeChatItem(chatItem);
+      this.lastMessageAt = Date.now();
       this.emit('message', standardized);
     });
 

@@ -355,6 +355,25 @@ async function flush(rounds = 8) {
     assert.strictEqual(h.getEl('btn-cancel-edit').style.display, 'inline-flex', '"Batal" must be offered');
   });
 
+  await checkAsync('Poll lama tidak menimpa jumlah overlay dan waktu chat dari WebSocket', async () => {
+    const h = bootDashboard({ status: { status: 'connected', overlayCount: 0, lastMessageAt: null } });
+    await flush();
+    const panel = {};
+    h.sandbox.window.streamCheck = {
+      update(data) { Object.assign(panel, data); },
+      overlayCount(count) { panel.overlayCount = count; },
+      lastMessage(time) { panel.lastMessageAt = time; },
+    };
+    const pending = h.ky.pollStatus();
+    for (const event of [{ type: 'OVERLAY_COUNT', count: 1 }, { type: 'CHAT_MESSAGE', lastMessageAt: 42 }]) {
+      h.wsInstances[0].onmessage({ data: JSON.stringify(event) });
+    }
+    await pending;
+    assert.strictEqual(panel.overlayCount, 1);
+    assert.strictEqual(panel.lastMessageAt, 42);
+    assert.strictEqual(panel.status, 'connected');
+  });
+
   await checkAsync('THE BUG: background poll mid-edit does not steal the form back', async () => {
     const saved = { target: '@old', channelProfile: { title: 'OLD CHANNEL', handle: '@old' } };
     const h = bootDashboard({ config: saved, status: { status: 'connected', target: '@old', profile: { title: 'OLD CHANNEL', handle: '@old' } } });

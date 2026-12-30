@@ -2472,3 +2472,76 @@ select:focus {
     min-width: 0;
   }
 }
+
+.theme-memory-option {
+  cursor: pointer;
+  font-weight: 600;
+  border-bottom: 0;
+}
+
+.theme-memory-option:hover,
+#theme-style-status {
+  color: var(--accent-text);
+}
+
+#remember-theme-preferences {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+#remember-theme-preferences:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+/* Panel pemeriksaan memakai tombol status yang sudah ada di header. */
+.status-pill { cursor: pointer; font-family: inherit; min-width: 0; }
+.status-pill svg, .status-pill .status-dot { flex-shrink: 0; }
+.status-pill:hover { border-color: var(--text-sec); }
+#stream-check {
+  position: fixed;
+  inset: calc(var(--header-h) + 6px) 18px auto auto;
+  margin: 0;
+  width: min(354px, 94vw);
+  max-height: calc(100vh - var(--header-h) - 18px);
+  overflow: auto;
+  padding: 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  color: var(--text-main);
+  box-shadow: 0 10px 32px #0006;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#stream-check h2 { font-size: 15px; }
+#stream-check h3 { font-size: 13px; margin: 14px 0 4px; }
+#stream-check dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin: 12px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+#stream-check dd { text-align: right; font-variant-numeric: tabular-nums; }
+#stream-check dt, #stream-check p, #diagnostic-result { color: var(--text-sec); }
+#stream-check strong { color: var(--text-main); font-weight: 600; }
+#connection-notice:not(:empty) {
+  position: fixed;
+  right: 20px;
+  top: calc(var(--header-h) + 10px);
+  padding: 10px 14px;
+  color: var(--green-text);
+  background: var(--green-soft);
+  border: 1px solid var(--green-border);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+#clear-preview { margin-left: auto; height: 30px; }
+@media (max-width: 1120px) {
+  #clear-preview span { display: none; }
+  .preview-topbar { padding-inline: 14px; gap: 8px; }
+}

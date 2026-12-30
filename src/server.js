@@ -33,6 +33,7 @@ const server = http.createServer((req, res) => {
     configManager,
     appUpdater,
     broadcast,
+    streamStatus,
     PUBLIC_DIR,
     PACKAGES_DIR,
     PORT,
@@ -54,6 +55,29 @@ const wss = new WebSocketServer({
 });
 const connectedClients = new Set();
 
+const externalOverlays = new Set();
+
+function streamStatus() {
+  return {
+    status: youtubeIngest.status,
+    target: youtubeIngest.currentTarget,
+    liveId: youtubeIngest.activeLiveId,
+    channelId: youtubeIngest.activeChannelId,
+    profile: youtubeIngest.channelProfile || null,
+    messageCount: youtubeIngest.messageCount,
+    lastMessageAt: youtubeIngest.lastMessageAt,
+    overlayCount: externalOverlays.size,
+    version: pkg.version,
+  };
+}
+
+function setExternalOverlay(ws, external) {
+  if (externalOverlays.has(ws) === external) return;
+  if (external) externalOverlays.add(ws);
+  else externalOverlays.delete(ws);
+  broadcast({ type: 'OVERLAY_COUNT', count: externalOverlays.size });
+}
+
 wss.on('connection', (ws) => {
   connectedClients.add(ws);
   console.log(`[KY-Poni WS] New client connected. Total clients: ${connectedClients.size}`);
@@ -61,22 +85,14 @@ wss.on('connection', (ws) => {
   // Send current status immediately upon connection
   ws.send(JSON.stringify({
     type: 'SYSTEM_STATUS',
-    data: {
-      status: youtubeIngest.status,
-      target: youtubeIngest.currentTarget,
-      liveId: youtubeIngest.activeLiveId,
-      channelId: youtubeIngest.activeChannelId,
-      profile: youtubeIngest.channelProfile || null,
-      messageCount: youtubeIngest.messageCount,
-      version: pkg.version,
-    },
+    data: streamStatus(),
   }));
 
   ws.on('message', (message) => {
     try {
       const data = JSON.parse(message);
       if (data.type === 'REGISTER_OVERLAY') {
-        ws.isOverlay = true;
+        setExternalOverlay(ws, data.preview === false);
       }
     } catch (e) {
       // ignore
@@ -85,6 +101,7 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     connectedClients.delete(ws);
+    setExternalOverlay(ws, false);
     console.log(`[KY-Poni WS] Client disconnected. Remaining: ${connectedClients.size}`);
   });
 });
@@ -101,11 +118,11 @@ function broadcast(payload) {
 
 // Hook YouTube Ingest Events to WebSocket Broadcaster
 youtubeIngest.on('message', (item) => {
-  broadcast({ type: 'CHAT_MESSAGE', data: item });
+  broadcast({ type: 'CHAT_MESSAGE', data: item, lastMessageAt: youtubeIngest.lastMessageAt });
 });
 
 youtubeIngest.on('status_change', (statusData) => {
-  broadcast({ type: 'SYSTEM_STATUS', data: statusData });
+  broadcast({ type: 'SYSTEM_STATUS', data: { ...streamStatus(), ...statusData } });
 });
 
 /**

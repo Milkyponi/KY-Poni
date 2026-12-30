@@ -5,18 +5,10 @@
 const { sendJson } = require('./helpers');
 
 function handleStatusRoutes(req, res, pathname, ctx) {
-  const { youtubeIngest, pkg } = ctx;
+  const { streamStatus, pkg } = ctx;
 
   if (pathname === '/api/status' && req.method === 'GET') {
-    sendJson(res, 200, {
-      status: youtubeIngest.status,
-      target: youtubeIngest.currentTarget,
-      liveId: youtubeIngest.activeLiveId,
-      channelId: youtubeIngest.activeChannelId,
-      profile: youtubeIngest.channelProfile || null,
-      messageCount: youtubeIngest.messageCount,
-      version: pkg.version,
-    });
+    sendJson(res, 200, streamStatus());
     return true;
   }
 

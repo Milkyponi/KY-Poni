@@ -233,7 +233,13 @@ function bootDashboard(opts = {}) {
           const failure = await opts.beforeSave(patch);
           if (failure) return failure;
         }
-        configState = { ...configState, ...patch };
+        const { clearThemePreferences, themePreferences, ...fields } = patch;
+        const looks = { ...(clearThemePreferences ? {} : configState.themePreferences) };
+        for (const [id, look] of Object.entries(themePreferences || {})) {
+          if (look === null) delete looks[id];
+          else looks[id] = look;
+        }
+        configState = { ...configState, ...fields, themePreferences: looks };
         return json({ success: true, config: configState });
       }
       return json(configState);
@@ -311,6 +317,7 @@ function bootDashboard(opts = {}) {
 ;globalThis.__ky = {
   saveUserConfig,
   selectThemeFromCatalog,
+  installTheme,
   applyThemePresets,
   deleteTheme,
   resetAllPreferences,
@@ -465,6 +472,87 @@ async function flush(n = 10) {
     );
     assert.strictEqual(h.ky.currentFontSize, 14);
     assert.strictEqual(h.getEl('input-color-hex').value, '#FFDD00');
+  });
+
+  await checkAsync('v1.6.0: ganti cepat, mulai ulang, dan reset satu tema tetap menjaga tema lain', async () => {
+    const h = bootDashboard({ config: {
+      theme: 'persona3reload', fontFamily: 'Inter', fontSize: 14, textColor: '#AB1234', nameVariant: 'white',
+      layout: 'horizontal', pos: 'top-right', scale: 135, transition: 'zoom', fade: 25, keep: 3,
+    } });
+    await flush();
+    await h.ky.selectThemeFromCatalog('aceattorney');
+    const font = h.getEl('select-font');
+    font.value = 'Agane';
+    font.listeners.change[0]();
+    await h.ky.selectThemeFromCatalog('persona3reload');
+    const cfg = h.getConfig();
+    assert.equal(cfg.fontFamily, 'Inter');
+    assert.equal(cfg.fontSize, 14);
+    assert.equal(cfg.textColor, '#AB1234');
+    assert.equal(cfg.nameVariant, 'white');
+    assert.deepStrictEqual([cfg.layout, cfg.pos, cfg.scale, cfg.transition, cfg.fade, cfg.keep],
+      ['horizontal', 'top-right', 135, 'zoom', 25, 3]);
+    const next = bootDashboard({ config: cfg });
+    await flush();
+    assert.match(next.getEl('theme-style-status').textContent, /Kustom/);
+    next.getEl('btn-reset-theme-preset').click();
+    await flush();
+    assert.equal(next.getConfig().nameVariant, 'cyan');
+    assert.match(next.getEl('theme-style-status').textContent, /Preset/);
+    await next.ky.selectThemeFromCatalog('aceattorney');
+    assert.equal(next.getConfig().fontFamily, 'Agane');
+    await next.ky.selectThemeFromCatalog('persona3reload');
+    assert.equal(next.getConfig().fontFamily, 'Agane');
+    assert.equal(next.getConfig().nameVariant, 'cyan');
+  });
+
+  await checkAsync('v1.6.0: mode lama memakai preset dan tidak menghapus memori', async () => {
+    const h = bootDashboard({ config: { fontSize: 20 } });
+    await flush();
+    const toggle = h.getEl('remember-theme-preferences');
+    assert.equal(toggle.checked, true);
+    toggle.checked = false;
+    toggle.listeners.change[0]();
+    await h.ky.selectThemeFromCatalog('aceattorney');
+    await h.ky.selectThemeFromCatalog('persona5');
+    assert.equal(h.getConfig().fontSize, 16);
+    assert.equal(h.getConfig().rememberThemePreferences, false);
+    toggle.checked = true;
+    toggle.listeners.change[0]();
+    await h.ky.selectThemeFromCatalog('aceattorney');
+    await h.ky.selectThemeFromCatalog('persona5');
+    assert.equal(h.getConfig().fontSize, 20);
+    await h.ky.resetAllPreferences();
+    assert.deepStrictEqual(h.getConfig().themePreferences, {});
+  });
+
+  await checkAsync('v1.6.0: tema hilang, pemasangan, dropdown, dan penghapusan memakai memori ID masing-masing', async () => {
+    const h = bootDashboard({ config: {
+      theme: 'hilang', fontFamily: 'Missing',
+      themePreferences: { persona5: { fontSize: 20 }, aceattorney: { fontSize: 14 } },
+    } });
+    await flush();
+    assert.equal(h.getEl('select-font').value, 'OptimaNova');
+    assert.equal(h.ky.currentFontSize, 20);
+    await h.ky.installTheme('aceattorney', 'fixture');
+    assert.equal(h.getConfig().theme, 'aceattorney');
+    assert.equal(h.ky.currentFontSize, 14);
+    const select = h.getEl('select-theme');
+    select.value = 'persona5';
+    select.listeners.change[0]();
+    assert.equal(h.ky.currentFontSize, 20);
+    await h.ky.selectThemeFromCatalog('aceattorney');
+    await h.ky.deleteTheme('aceattorney');
+    assert.equal(h.getConfig().theme, 'persona5');
+    assert.equal(h.ky.currentFontSize, 20);
+  });
+
+  await checkAsync('v1.6.0: menghapus tema lain tidak menghilangkan font tersimpan yang tak terdaftar', async () => {
+    const h = bootDashboard({ config: { fontFamily: 'FontTersimpan' } });
+    await flush();
+    await h.ky.deleteTheme('aceattorney');
+    assert.equal(h.getEl('select-font').value, 'FontTersimpan');
+    assert.ok(h.getEl('select-font').options.some(o => o.value === 'FontTersimpan'));
   });
 
   // 5. Fix bug deleteTheme() pada tema yang sedang aktif

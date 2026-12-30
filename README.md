@@ -43,15 +43,27 @@ Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di d
 > [!TIP]
 > Jika handle `@NamaChannel` gagal ditemukan karena kendala indeks YouTube (sering terjadi pada handle yang baru dibuat atau baru diganti), tempel URL lengkap kanal langsung dari address bar browser, misalnya `https://www.youtube.com/@NamaChannel` atau `https://www.youtube.com/channel/UCxxxxxxxx`.
 
-2. Pilih tema di tab Katalog, lalu atur arah aliran (Vertikal atau Horizontal), sudut layar, transisi masuk, skala, ukuran teks, font, warna, dan durasi Auto-Hide di tab Studio. Memilih tema otomatis menerapkan preset font, ukuran, dan warna resmi tema tersebut tanpa mengubah arah aliran yang sudah kamu pilih.
+2. Pilih tema di tab Katalog, lalu atur arah aliran (Vertikal atau Horizontal), sudut layar, transisi masuk, skala, ukuran teks, font, warna, dan durasi Auto-Hide di tab Studio. Tema baru memakai preset resmi. Saat memilih kembali tema yang pernah kamu ubah, Studio memulihkan tampilan terakhirnya.
 3. Klik tombol Salin URL OBS di pojok kanan atas. Alamatnya selalu `http://localhost:19840/overlay`.
 4. Di OBS Studio, tambahkan source Browser baru, tempel URL tersebut, lalu atur dimensi ke `1000 x 1000 px`. Posisi dan skala akhirnya diatur langsung di kanvas OBS.
 
 URL overlay bersifat statis. Setelah terpasang sekali di OBS, kamu tidak perlu mengganti URL saat berganti tema atau mengubah tampilan. Perubahan kosmetik (skala, ukuran teks, font, warna, transisi, Auto-Hide) diterapkan langsung tanpa memuat ulang source, sedangkan perubahan tema, arah aliran, atau sudut layar menyegarkan overlay secara otomatis. URL lama yang masih memakai query string (seperti `/overlay?theme=persona5`) tetap bekerja dan mengikuti konfigurasi aktif dari aplikasi.
 
+## Tampilan tiap tema
+
+KY-Poni mengingat font, ukuran teks, warna teks, dan warna nama jika tersedia. Pilihan ini berlaku untuk tema bawaan dan tema unduhan. Posisi, skala, arah aliran, transisi, dan timer tetap sama saat berganti tema.
+
+- Buka **Studio → Teks & Waktu** untuk melihat apakah tema memakai tampilan **Kustom** atau **Preset resmi**. **Reset ke Preset Tema** hanya mengatur ulang tema aktif.
+- Matikan **Ingat tampilan tiap tema** di Pengaturan untuk selalu memakai preset resmi saat berpindah tema. Pilihan lama tetap tersedia saat fitur diaktifkan kembali.
+- Reset seluruh preferensi menghapus semua tampilan kustom dan mengaktifkan kembali penyimpanan per tema. Kanal dan tema unduhan tetap ada.
+
 ## Sebelum siaran
 
-- Coba kelima jenis pesan atau ketik pesan sendiri di Studio. Pesan contoh hanya tampil di Preview dan tidak menambah jumlah chat penonton.
+Klik status koneksi di sebelah **Salin URL OBS**. Panel **Cek sebelum siaran** menampilkan status server lokal, YouTube, waktu pesan terakhir, jumlah overlay eksternal, dan status penyimpanan. Preview Studio tidak ikut dihitung. Tab browser yang membuka overlay ikut dihitung meskipun sumber OBS tersembunyi.
+
+Setelah chat YouTube tersambung kembali, Studio menampilkan pemberitahuan singkat. Untuk melaporkan masalah, buka **Pengaturan → Server Lokal & WebSocket → Salin diagnostik**. Laporan berisi versi aplikasi dan ringkasan status tanpa nama kanal, ID siaran, URL, atau isi chat.
+
+- Coba kelima jenis pesan atau ketik pesan sendiri di Studio. Pesan contoh hanya tampil di Preview dan tidak menambah jumlah chat penonton. **Bersihkan Preview** mengosongkan tampilan Studio tanpa menghapus pesan di OBS.
 - Untuk memeriksa sumber di OBS, klik **Uji OBS** lalu konfirmasi. Penanda **TES KY-Poni** muncul selama empat detik di overlay dan bisa terlihat oleh penonton saat siaran.
 - Periksa status **Tersimpan** sebelum menutup aplikasi. Jika muncul **Gagal simpan**, tekan **Coba lagi**. Ini juga berlaku saat mereset preferensi.
 - KY-Poni mengingat kanal setelah koneksi berhasil. Draf yang dibatalkan tidak mengganti kanal. Jika profil lama masih berisi contoh `@MilkyPoni` tanpa identitas kanal yang cocok, hubungkan kembali kanal yang kamu pilih sekali saja.

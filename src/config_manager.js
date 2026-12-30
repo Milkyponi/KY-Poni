@@ -22,6 +22,8 @@ const DEFAULT_CONFIG = {
   targetConfirmed: false,
   channelProfile: null,
   theme: 'persona5',
+  rememberThemePreferences: true,
+  themePreferences: Object.freeze({}),
   layout: 'vertical',
   pos: 'bottom-left',
   scale: 100,
@@ -49,6 +51,29 @@ const TRANSITION_IDS = ['pop', 'slide-x', 'slide-y', 'zoom', 'fade'];
  * HARUS sama dengan NAME_VARIANT_IDS di overlay_settings.js.
  */
 const NAME_VARIANT_IDS = ['cyan', 'white'];
+
+function sanitizeThemeLook(value) {
+  const look = {};
+  if (!value || typeof value !== 'object') return look;
+  const { fontFamily, fontSize, textColor, nameVariant } = value;
+  if (typeof fontFamily === 'string' && fontFamily.length <= 64) look.fontFamily = fontFamily;
+  if (Number.isFinite(fontSize) && fontSize >= 6 && fontSize <= 96) look.fontSize = fontSize;
+  if (typeof textColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(textColor)) look.textColor = textColor;
+  const variant = typeof nameVariant === 'string' && nameVariant.trim().toLowerCase();
+  if (NAME_VARIANT_IDS.includes(variant)) look.nameVariant = variant;
+  return look;
+}
+
+function sanitizeThemePreferences(value) {
+  const result = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
+  for (const [id, entry] of Object.entries(value)) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id) || Object.hasOwn(Object.prototype, id)) continue;
+    const look = sanitizeThemeLook(entry);
+    if (Object.keys(look).length) result[legacyIdToCanonical(id)] = look;
+  }
+  return result;
+}
 
 /**
  * Resolves the per-platform configuration directory.
@@ -168,7 +193,11 @@ class ConfigManager {
         if (clean.theme && isLegacyThemeId(clean.theme)) {
           clean.theme = legacyIdToCanonical(clean.theme);
         }
-        return { ...DEFAULT_CONFIG, ...clean };
+        const config = { ...DEFAULT_CONFIG, ...clean };
+        config.rememberThemePreferences = clean.rememberThemePreferences !== false;
+        // v1.5.2 hanya punya tampilan aktif. Migrasi di memori sampai simpan berikutnya.
+        config.themePreferences = sanitizeThemePreferences(clean.themePreferences ?? { [config.theme]: config });
+        return config;
       }
     } catch (e) {
       console.warn('[KY-Poni ConfigManager] Error reading config file, using default:', e.message);
@@ -190,6 +219,16 @@ class ConfigManager {
     const current = this.getConfig();
     const sanitized = this.sanitizeUpdates(updates);
     const updated = { ...current, ...sanitized };
+    // A Studio only owns the themes it edited. Null resets one theme.
+    if (sanitized.themePreferences || updates?.clearThemePreferences === true) {
+      updated.themePreferences = {
+        ...(updates.clearThemePreferences === true ? {} : current.themePreferences),
+        ...sanitized.themePreferences,
+      };
+      for (const [id, look] of Object.entries(updates.themePreferences || {})) {
+        if (look === null) delete updated.themePreferences[id];
+      }
+    }
     if (!updated.target) updated.targetConfirmed = false;
     try {
       this.writeAtomic(updated);
@@ -205,12 +244,17 @@ class ConfigManager {
    * yang mengirim field tambahan tidak tiba-tiba gagal menyimpan preferensi.
    */
   sanitizeUpdates(updates) {
-    const out = {};
-    if (!updates || typeof updates !== 'object') return out;
+    if (!updates || typeof updates !== 'object') return {};
+    const out = sanitizeThemeLook(updates);
+    if (typeof updates.rememberThemePreferences === 'boolean') {
+      out.rememberThemePreferences = updates.rememberThemePreferences;
+    }
+    if (updates.themePreferences && typeof updates.themePreferences === 'object' && !Array.isArray(updates.themePreferences)) {
+      out.themePreferences = sanitizeThemePreferences(updates.themePreferences);
+    }
 
     const str = (v, max) => (typeof v === 'string' && v.length <= max ? v : undefined);
     const num = (v, min, max) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : undefined);
-    const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : undefined);
     const oneOf = (v, allowed) => (typeof v === 'string' && allowed.includes(v) ? v : undefined);
 
     // target: handle/live URL YouTube — dibatasi panjangnya, bukan kontrol karakter.
@@ -261,18 +305,6 @@ class ConfigManager {
       const v = num(updates.scale, 10, 400);
       if (v !== undefined) out.scale = v;
     }
-    if ('fontSize' in updates) {
-      const v = num(updates.fontSize, 6, 96);
-      if (v !== undefined) out.fontSize = v;
-    }
-    if ('fontFamily' in updates) {
-      const v = str(updates.fontFamily, 64);
-      if (v !== undefined) out.fontFamily = v;
-    }
-    if ('textColor' in updates) {
-      const v = hex(updates.textColor);
-      if (v !== undefined) out.textColor = v;
-    }
     if ('fade' in updates) {
       const v = num(updates.fade, 0, 600);
       if (v !== undefined) out.fade = v;
@@ -288,13 +320,6 @@ class ConfigManager {
         ? updates.transition.trim().toLowerCase()
         : undefined;
       if (v !== undefined && TRANSITION_IDS.includes(v)) out.transition = v;
-    }
-    if ('nameVariant' in updates) {
-      // Daftar tertutup, berakhir sebagai atribut `data-name-variant` di kanvas overlay.
-      const v = typeof updates.nameVariant === 'string'
-        ? updates.nameVariant.trim().toLowerCase()
-        : undefined;
-      if (v !== undefined && NAME_VARIANT_IDS.includes(v)) out.nameVariant = v;
     }
 
     return out;
@@ -315,14 +340,16 @@ class ConfigManager {
       fs.mkdirSync(dir, { recursive: true });
     }
     const tmpPath = `${this.configPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf-8');
+    const json = JSON.stringify(payload, null, 2);
+    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Ukuran konfigurasi melebihi 256 KB.');
+    fs.writeFileSync(tmpPath, json, 'utf-8');
     try {
       fs.renameSync(tmpPath, this.configPath);
     } catch (e) {
       // Windows can hold a transient lock (antivirus / Explorer preview) on the target.
       // Fall back to a direct overwrite before giving up entirely.
       try { fs.unlinkSync(tmpPath); } catch (cleanupErr) { /* ignore */ }
-      fs.writeFileSync(this.configPath, JSON.stringify(payload, null, 2), 'utf-8');
+      fs.writeFileSync(this.configPath, json, 'utf-8');
     }
   }
 }

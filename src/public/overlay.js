@@ -199,6 +199,14 @@
         return;
       }
 
+      if (msg.type === 'KYP_PREVIEW_CLEAR') {
+        pendingPreviewTest = null;
+        pending = [];
+        visible = [];
+        if (flow) flow.replaceChildren();
+        return;
+      }
+
       if (msg.type === 'KYP_PREVIEW_SAMPLE') {
         if (ready && previewPluginReady && appendChatMessage(msg.item)) {
           postToPreviewParent({ type: 'KYP_PREVIEW_SAMPLE_SHOWN', id: msg.item.id });

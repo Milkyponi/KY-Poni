@@ -15,7 +15,7 @@
     <div class="brand-wrapper">
       <img src="/assets/logo.svg" alt="KY-Poni" class="brand-logo">
       <div class="brand-title">KY-Poni</div>
-      <span id="header-version-badge" class="header-version-badge">v1.5.2</span>
+      <span id="header-version-badge" class="header-version-badge">v1.6.0</span>
       <div class="save-feedback">
         <span id="save-status" role="status" aria-live="polite">Memuat…</span>
         <button type="button" id="retry-save" hidden>Coba lagi</button>
@@ -72,11 +72,26 @@
         </svg>
         <span>Salin URL OBS</span>
       </button>
-      <div class="status-pill">
-        <div id="status-dot" class="status-dot"></div>
+      <button type="button" class="status-pill" popovertarget="stream-check" title="Cek sebelum siaran dan panduan OBS" aria-labelledby="status-text check-title">
+        <span id="status-dot" class="status-dot"></span>
         <span id="status-text">Belum terhubung</span>
-      </div>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <section id="stream-check" popover aria-labelledby="check-title">
+        <h2 id="check-title">Cek sebelum siaran</h2>
+        <dl>
+          <dt>Server lokal</dt><dd id="check-server">Memeriksa…</dd>
+          <dt>YouTube Live</dt><dd id="check-youtube">Memeriksa…</dd>
+          <dt>Pesan terakhir</dt><dd id="check-last">Memeriksa…</dd>
+          <dt>Overlay eksternal</dt><dd id="check-overlays">Memeriksa…</dd>
+          <dt>Pengaturan</dt><dd id="check-save">Memuat…</dd>
+        </dl>
+        <p>Overlay terhubung bisa saja tersembunyi di OBS. Gunakan <strong>Uji OBS</strong> sebelum siaran untuk memeriksa tampilannya.</p>
+        <h3>Pasang di OBS</h3>
+        <p>Klik <strong>Salin URL OBS</strong>. Di OBS, pilih <strong>Sources → + → Browser</strong>, tempel URL, lalu atur lebar dan tinggi masing-masing <strong>1000 px</strong>.</p>
+      </section>
     </div>
+    <div id="connection-notice" role="status"></div>
   </header>
 
   <!-- ========================================================
@@ -369,9 +384,9 @@
 
           <!-- Official Theme Preset Reset Card -->
           <div class="preset-reset-card">
-            <div class="preset-reset-title">Preset Resmi Tema Aktif</div>
+            <div class="preset-reset-title">Tampilan tema · <span id="theme-style-status" role="status"></span></div>
             <div class="preset-reset-desc">
-              Kembalikan ukuran, font, dan warna sesuai bawaan tema aktif.
+              Reset mengembalikan font, ukuran, warna teks, dan warna nama tema ini.
             </div>
             <button type="button" id="btn-reset-theme-preset" class="btn btn-secondary btn-preset-reset">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -402,6 +417,7 @@
             <div class="preview-title">Preview Studio</div>
             <div id="preview-resolution" class="preview-res-pill" title="Kanvas OBS tetap 1000 x 1000 px">1000 &times; 1000</div>
           </div>
+          <button type="button" id="clear-preview" class="btn-sim" title="Hapus pesan di Preview saja" aria-label="Bersihkan Preview">Bersihkan<span> Preview</span></button>
           <div id="preview-bg-toggle" class="preview-bg-toggle" role="group" aria-label="Mode Latar Preview">
             <button type="button" class="btn-bg-mode" data-bg="transparent">Transparan</button>
             <button type="button" class="btn-bg-mode active" data-bg="game">Latar Game</button>
@@ -525,6 +541,10 @@
               <span class="settings-item-label">Status Koneksi</span>
               <span id="settings-status-text" class="settings-item-value is-muted">Belum terhubung</span>
             </div>
+            <div class="settings-list-item">
+              <span id="diagnostic-result" role="status">Versi dan status tanpa data kanal</span>
+              <button type="button" class="btn-sim" id="copy-diagnostics">Salin diagnostik</button>
+            </div>
           </div>
         </section>
 
@@ -550,7 +570,7 @@
           <div class="settings-list">
             <div class="settings-list-item">
               <span class="settings-item-label">Versi Terpasang</span>
-              <span id="settings-current-ver" class="settings-item-value mono">v1.5.2</span>
+              <span id="settings-current-ver" class="settings-item-value mono">v1.6.0</span>
             </div>
             <div class="settings-list-item">
               <span class="settings-item-label">Kanal Distribusi</span>
@@ -628,13 +648,20 @@
               </svg>
             </div>
             <div class="settings-card-heading">
-              <div class="settings-card-title">Reset Preferensi Tampilan</div>
-              <div class="settings-card-subtitle">Kembalikan seluruh setelan visual ke default pabrik</div>
+              <div class="settings-card-title">Preferensi Tampilan</div>
+              <div class="settings-card-subtitle">Font, ukuran teks, warna teks, dan warna nama</div>
             </div>
           </div>
 
+          <div>
+            <label class="settings-list-item theme-memory-option">
+              Ingat tampilan tiap tema
+              <input type="checkbox" id="remember-theme-preferences" aria-describedby="theme-memory-help" checked>
+            </label>
+            <p id="theme-memory-help" class="settings-reset-desc">Jika dimatikan, setiap pergantian tema memakai preset resmi. Pilihan Anda tetap tersimpan.</p>
+          </div>
           <p class="settings-reset-desc">
-            Tindakan ini mengembalikan tema ke Persona 5, arah aliran ke Vertikal, serta skala overlay, ukuran teks, jenis font, warna teks, sudut layar, transisi, dan durasi Auto-Hide ke default pabrik.
+            Reset semua tampilan akan menghapus pilihan tiap tema, mengaktifkan kembali fitur ini, dan mengembalikan overlay ke Persona 5 dengan setelan awal.
           </p>
 
           <div class="settings-reset-footer">
@@ -669,7 +696,7 @@
             <h2 id="modal-update-title" class="modal-title">Pembaruan Tersedia</h2>
             <div class="modal-version-meta">
               <span id="modal-update-version" class="modal-version-pill">KY-Poni</span>
-              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.5.2</span></span>
+              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.6.0</span></span>
             </div>
           </div>
         </div>
@@ -718,6 +745,7 @@
     </div>
   </div>
 
+  <script src="/stream_check.js"></script>
   <script src="/dashboard.js"></script>
 </body>
 </html>

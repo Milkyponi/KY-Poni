@@ -190,6 +190,9 @@ if (btnCancelEdit) {
 let currentPos = 'bottom-left';
 let currentFontSize = 16;
 let currentNameVariant = 'cyan';
+const rememberToggle = document.getElementById('remember-theme-preferences');
+let rememberThemePreferences = true;
+let themePreferences = {};
 let saveConfigTimeout = null;
 
 function setFontSizeUI(rawSize) {
@@ -281,6 +284,7 @@ if (inputColor && inputColorHex) {
     if (!val.startsWith('#')) val = `#${val}`;
     if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
       inputColor.value = val;
+      inputColorHex.value = val;
       updateOverlayParams();
     }
   });
@@ -811,7 +815,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
         previewReducedMotion = data.reducedMotion;
         updateTransitionMotionNote();
       }
-      if (activeTransitionRequestId !== null && data.requestId !== activeTransitionRequestId) {
+      if (activeTransitionRequestId === null || data.requestId !== activeTransitionRequestId) {
         return;
       }
       clearTransitionTestTimer();
@@ -866,6 +870,7 @@ function updateOverlayParams() {
   const font = selectFont ? selectFont.value : 'OptimaNova';
   const color = inputColorHex ? inputColorHex.value.replace('#', '') : 'FFFFFF';
   const nvar = normalizeNameVariant(currentNameVariant);
+  syncThemeLook(theme, { fontFamily: font, fontSize: Number(fsize), textColor: '#' + color, nameVariant: nvar });
 
   // Penanda preview: iframe memakai parameter URL sebagai sumber kebenaran supaya
   // slider terasa instan tanpa menunggu simpan ke disk. Instance di OBS tidak memakai
@@ -927,8 +932,15 @@ function scheduleSave() {
 }
 
 
-// v1.4.3: Memakai tema = memakai preset visual resminya (font, ukuran, warna),
-// sementara arah aliran (Vertikal/Horizontal) & posisi sudut streamer tetap dipertahankan.
+if (rememberToggle) rememberToggle.addEventListener('change', () => {
+  rememberThemePreferences = rememberToggle.checked;
+  if (rememberThemePreferences && themePreferences[selectTheme.value]) {
+    applyThemePresets(selectTheme.value);
+  }
+  updateOverlayParams();
+  saveUserConfig();
+});
+
 selectTheme.addEventListener('change', () => {
   applyThemePresets(selectTheme.value);
   updateOverlayParams();
@@ -971,11 +983,14 @@ let saveRevision = 0;
 // Respons bisa hilang setelah server menulis berkas. Kirim ulang hanya
 // kolom yang belum terkonfirmasi, sekalipun nilainya kembali seperti semula.
 const unconfirmed = new Set();
+const pendingThemes = new Set();
+let clearThemePreferences = false;
 const saveStatus = document.getElementById('save-status');
 const retrySave = document.getElementById('retry-save');
 
 function showSaveState(text, failed = false) {
   if (saveStatus) saveStatus.textContent = text;
+  window.streamCheck?.saved(text);
   if (retrySave) retrySave.hidden = !failed;
 }
 
@@ -1003,6 +1018,9 @@ async function saveUserConfig() {
     targetConfirmed,
     channelProfile: currentChannelProfile,
     theme: selectTheme ? selectTheme.value : 'persona5',
+    rememberThemePreferences,
+    themePreferences: { ...themePreferences },
+    clearThemePreferences,
     layout: layoutVal,
     pos: currentPos,
     scale: inputScale ? parseInt(inputScale.value, 10) : 100,
@@ -1030,13 +1048,22 @@ async function saveUserConfig() {
   return ok;
 }
 
-async function persistChanges(current) {
+async function persistChanges({ themePreferences: looks, clearThemePreferences: reset, ...current }) {
   const payload = {};
   for (const [key, value] of Object.entries(current)) {
     const changed = key === 'channelProfile'
       ? JSON.stringify(value || null) !== JSON.stringify(lastKnownConfig[key] || null)
       : value !== lastKnownConfig[key];
     if (changed || unconfirmed.has(key)) payload[key] = value;
+  }
+  const previous = lastKnownConfig.themePreferences || {};
+  for (const id of new Set([...Object.keys(previous), ...Object.keys(looks)])) {
+    if (JSON.stringify(looks[id]) !== JSON.stringify(previous[id])) pendingThemes.add(id);
+  }
+  if (reset) payload.clearThemePreferences = true;
+  if (pendingThemes.size || reset) {
+    payload.themePreferences = reset ? looks
+      : Object.fromEntries([...pendingThemes].map(id => [id, looks[id] ?? null]));
   }
 
   if (Object.keys(payload).length === 0) return true;
@@ -1050,9 +1077,17 @@ async function persistChanges(current) {
   if (!res.ok) return false;
   const saved = await res.json();
   if (!saved?.success || !saved.config) return false;
-  lastKnownConfig = { ...saved.config };
+  const confirmed = saved.config.themePreferences || {};
+  for (const [id, look] of Object.entries(payload.themePreferences || {})) {
+    if (JSON.stringify(confirmed[id] ?? null) !== JSON.stringify(look)) return false;
+  }
+  if (reset) clearThemePreferences = false;
+  // Compare future edits against this Studio's snapshot, not another tab's changes.
+  lastKnownConfig = { ...saved.config, themePreferences: looks };
+  pendingThemes.clear();
   unconfirmed.clear();
-  return Object.keys(payload).every(key => key === 'channelProfile' || lastKnownConfig[key] === payload[key]);
+  return Object.keys(payload).every(key => ['channelProfile', 'themePreferences', 'clearThemePreferences'].includes(key)
+    || lastKnownConfig[key] === payload[key]);
 }
 
 // Load Saved Configuration on Startup
@@ -1078,6 +1113,9 @@ async function loadSavedConfig() {
  */
 async function applyConfigToUI(cfg) {
   if (!cfg) return;
+  rememberThemePreferences = cfg.rememberThemePreferences !== false;
+  if (rememberToggle) rememberToggle.checked = rememberThemePreferences;
+  themePreferences = { ...cfg.themePreferences };
 
   currentTarget = cfg.target || '';
   targetConfirmed = !!currentTarget && cfg.targetConfirmed !== false;
@@ -1108,18 +1146,7 @@ async function applyConfigToUI(cfg) {
   if (cfg.fontSize) {
     setFontSizeUI(cfg.fontSize);
   }
-  if (cfg.fontFamily && selectFont) {
-    // If the saved font is not offered by any installed theme (e.g. a theme was removed
-    // or an older package did not declare its font list), keep it as an explicit option
-    // rather than silently dropping the user's choice.
-    if (!Array.from(selectFont.options).some(o => o.value === cfg.fontFamily)) {
-      const opt = document.createElement('option');
-      opt.value = cfg.fontFamily;
-      opt.textContent = `${cfg.fontFamily} (Tersimpan)`;
-      selectFont.appendChild(opt);
-    }
-    selectFont.value = cfg.fontFamily;
-  }
+  restoreSavedFont(cfg.fontFamily);
   if (cfg.textColor && inputColor && inputColorHex) {
     inputColor.value = cfg.textColor;
     inputColorHex.value = cfg.textColor.toUpperCase();
@@ -1134,6 +1161,9 @@ async function applyConfigToUI(cfg) {
     }
   }
   setNameVariantUI(cfg.nameVariant || 'cyan');
+  if (cfg.theme && selectTheme && cfg.theme !== selectTheme.value && !installedThemesMap.has(cfg.theme)) {
+    applyThemePresets(selectTheme.value);
+  }
 
   if (targetConfirmed) {
     renderChannelProfile(currentChannelProfile, currentTarget);
@@ -1262,9 +1292,7 @@ function switchTab(tabId) {
 
 async function selectThemeFromCatalog(themeId) {
   if (selectTheme) {
-    // v1.4.3: Memakai tema = otomatis memakai preset visual resmi tema tersebut
-    // (font, ukuran, warna), mempertahankan layout Vertikal/Horizontal streamer,
-    // dan langsung flush ke /api/config agar OBS berganti seketika.
+    // Langsung simpan agar OBS berganti seketika.
     selectTheme.value = themeId;
     applyThemePresets(themeId);
     updateOverlayParams();
@@ -1279,7 +1307,8 @@ async function selectThemeFromCatalog(themeId) {
  * Berguna bila pengguna sudah mengubah font/ukuran/warna lalu ingin kembali ke preset tema aktif.
  */
 function resetThemePresets(themeId) {
-  if (!confirm(`Kembalikan font, ukuran, dan warna teks ke preset resmi tema "${themeId}"?`)) return;
+  if (!confirm(`Kembalikan font, ukuran, warna teks, dan warna nama ke preset tema "${selectedThemeName()}"?`)) return;
+  delete themePreferences[themeId];
   applyThemePresets(themeId);
   updateOverlayParams();
   renderCatalogGrid();
@@ -1287,8 +1316,12 @@ function resetThemePresets(themeId) {
 }
 
 async function resetAllPreferences() {
-  if (!confirm('Apakah Anda yakin ingin mereset seluruh preferensi tampilan (termasuk tema ke Persona 5) ke setelan awal pabrik?')) return;
+  if (!confirm('Hapus pilihan tampilan semua tema dan kembalikan overlay ke setelan awal Persona 5?')) return;
 
+  themePreferences = {};
+  clearThemePreferences = true;
+  rememberThemePreferences = true;
+  if (rememberToggle) rememberToggle.checked = true;
   if (selectTheme) {
     if (Array.from(selectTheme.options || []).some(o => o && o.value === 'persona5')) {
       selectTheme.value = 'persona5';
@@ -1348,6 +1381,15 @@ function sendPreviewSample(payload) {
   }
   return item.id;
 }
+
+document.getElementById('clear-preview')?.addEventListener('click', () => {
+  clearTransitionTestTimer();
+  pendingTransitionRequest = null;
+  activeTransitionRequestId = null;
+  setTestTransitionLoading(false);
+  showTransitionPreviewStatus('');
+  postToPreviewFrame({ type: 'KYP_PREVIEW_CLEAR' });
+});
 
 function simulateEvent(preset) {
   let payload = {};
@@ -1436,10 +1478,34 @@ if (customMessageInput && customMessageInput.addEventListener) {
 // Theme Management & Presets (Phase 5/6)
 let installedThemesMap = new Map();
 
+function officialThemeLook(themeId) {
+  const p = installedThemesMap.get(themeId)?.presets || {};
+  return {
+    fontFamily: p.fontFamily || 'OptimaNova',
+    fontSize: snapFontSizePreset(p.fontSize || 16),
+    textColor: (p.textColor || '#FFFFFF').toUpperCase(),
+    nameVariant: normalizeNameVariant(p.nameVariant),
+  };
+}
+
+function syncThemeLook(themeId, look) {
+  if (!themeId) return;
+  const preset = officialThemeLook(themeId);
+  look.textColor = look.textColor.toUpperCase();
+  const custom = Object.keys(preset).some(key => look[key] !== preset[key]);
+  const status = document.getElementById('theme-style-status');
+  if (status) status.textContent = custom ? 'Kustom' : 'Preset resmi';
+  // Simpan di memori sebelum debounce agar perpindahan cepat tidak membuang edit.
+  if (!rememberThemePreferences) return;
+  if (custom) themePreferences[themeId] = look;
+  else delete themePreferences[themeId];
+}
+
 function applyThemePresets(themeId) {
   const themeMeta = installedThemesMap.get(themeId);
-  if (!themeMeta || !themeMeta.presets) return;
-  const p = themeMeta.presets;
+  if (!themeMeta) return;
+  const saved = rememberThemePreferences && themePreferences[themeId];
+  const p = { ...officialThemeLook(themeId), ...saved };
 
   // Terapkan preset visual resmi tema (font, ukuran teks, warna teks).
   // Arah aliran (Vertikal/Horizontal) sengaja TIDAK diubah di sini supaya
@@ -1465,6 +1531,17 @@ function applyThemePresets(themeId) {
     inputColorHex.value = p.textColor.toUpperCase();
   }
   setNameVariantUI(p.nameVariant || 'cyan');
+}
+
+function restoreSavedFont(font) {
+  if (!font || !selectFont) return;
+  if (!Array.from(selectFont.options).some(o => o.value === font)) {
+    const opt = document.createElement('option');
+    opt.value = font;
+    opt.textContent = `${font} (Tersimpan)`;
+    selectFont.appendChild(opt);
+  }
+  selectFont.value = font;
 }
 
 function updateFontDropdown(themes) {
@@ -1500,9 +1577,7 @@ function updateFontDropdown(themes) {
     ...baseFonts.map(f => `<option value="${f.name}">${f.label || f.name}</option>`),
   ].join('');
 
-  if (Array.from(selectFont.options).some(o => o.value === currentFont)) {
-    selectFont.value = currentFont;
-  }
+  restoreSavedFont(currentFont);
 }
 
 /**
@@ -1556,8 +1631,6 @@ async function installTheme(themeId, downloadUrl, btn) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Gagal memasang tema');
 
-    // Fresh install is an explicit user action, so applying the theme's official
-    // preset here is correct and expected. Switching themes later will NOT reset typography.
     await loadThemes(themeId);
     selectTheme.value = themeId;
     applyThemePresets(themeId);
@@ -1957,6 +2030,7 @@ async function loadCatalog(forceRefresh = false) {
  */
 function applyStreamStatus(data) {
   if (!data || !data.status) return;
+  window.streamCheck?.update(data);
 
   // Layout kartu profil HANYA boleh ditimpa saat pengguna tidak sedang mengedit target.
   // Tanpa penjaga ini, heartbeat (poll 5s / WS) menutup form input beberapa detik setelah
@@ -2070,15 +2144,29 @@ async function loadVersionInfo() {
   }
 }
 
-// Poll server status periodically
+// Discard an older HTTP snapshot if a newer poll or a stream event arrived.
+let statusRevision = 0;
+let overlayRevision = 0;
+let messageRevision = 0;
 async function pollStatus() {
+  const revision = ++statusRevision;
+  const overlays = overlayRevision;
+  const messages = messageRevision;
   try {
-    const res = await fetch('/api/status');
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+      ? AbortSignal.timeout(4000) : undefined;
+    const res = await fetch('/api/status', { signal });
+    if (!res.ok) throw new Error('Status tidak tersedia');
     const data = await res.json();
+    if (revision !== statusRevision) return;
+    if (overlays !== overlayRevision) delete data.overlayCount;
+    if (messages !== messageRevision) delete data.lastMessageAt;
     if (data.version) applyVersionLabels(data.version);
     applyStreamStatus(data);
   } catch (e) {
-    // offline
+    if (revision !== statusRevision) return;
+    window.streamCheck?.offline();
+    setUIStatus('error', 'Server terputus');
   }
 }
 
@@ -2298,6 +2386,7 @@ function setupUpdaterWS() {
   try {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws.onclose = () => setTimeout(setupUpdaterWS, 3000);
     ws.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
@@ -2306,7 +2395,14 @@ function setupUpdaterWS() {
           const progressPct = document.getElementById('update-progress-pct');
           if (progressBar) progressBar.style.width = `${payload.pct}%`;
           if (progressPct) progressPct.textContent = `${payload.pct}%`;
+        } else if (payload.type === 'OVERLAY_COUNT') {
+          overlayRevision++;
+          window.streamCheck?.overlayCount(payload.count);
+        } else if (payload.type === 'CHAT_MESSAGE') {
+          messageRevision++;
+          window.streamCheck?.lastMessage(payload.lastMessageAt);
         } else if (payload.type === 'SYSTEM_STATUS') {
+          statusRevision++;
           applyStreamStatus(payload.data);
         }
       } catch (e) {}
@@ -2345,5 +2441,8 @@ function setupUpdaterWS() {
   setupUpdaterWS();
   loadVersionInfo();
   checkUpdateAuto();
+  document.getElementById('stream-check')?.addEventListener('toggle', event => {
+    if (event.newState === 'open') pollStatus();
+  });
   setInterval(pollStatus, 5000);
 })();

@@ -392,6 +392,7 @@ function loadDashboardVM(opts = {}) {
 
   const elements = new Map([
     ['custom-message', makeEl('custom-message')],
+    ['clear-preview', makeEl('clear-preview')],
     ['select-theme', selectTheme],
     ['select-layout', selectLayout],
     ['select-font', selectFont],
@@ -408,6 +409,7 @@ function loadDashboardVM(opts = {}) {
     ['btn-connect', makeEl('btn-connect')],
     ['btn-disconnect', makeEl('btn-disconnect')],
     ['custom-message', makeEl('custom-message')],
+    ['clear-preview', makeEl('clear-preview')],
   ]);
 
   if (!opts.minimalDom) {
@@ -611,6 +613,23 @@ check('dashboard.css mendefinisikan gaya tombol Coba Transisi, [hidden], dan :fo
     assert.strictEqual(input.value, 'draf berikut');
   });
 
+  await checkAsync('Bersihkan hanya bekerja di iframe Studio dari induk yang sah', async () => {
+    for (const embedded of [true, false]) {
+      const h = loadOverlayVM({ search: embedded ? '?preview=1' : '', embedded });
+      await h.flushMicrotasks();
+      h.flow.replaceChildren = () => { h.flow.children.length = 0; };
+      const chat = { type: 'CHAT_MESSAGE', data: { id: 'real', author: { name: 'A' }, message: 'Halo' } };
+      h.receive(chat);
+      const clear = { origin: 'http://127.0.0.1:19840', source: h.parentWindow, data: { type: 'KYP_PREVIEW_CLEAR' } };
+      h.dispatchMessage({ ...clear, source: {} });
+      assert.strictEqual(h.flow.children.length, 1);
+      h.dispatchMessage(clear);
+      assert.strictEqual(h.flow.children.length, embedded ? 0 : 1);
+      h.receive(chat);
+      assert.strictEqual(h.flow.children.length, embedded ? 1 : 2);
+    }
+  });
+
   await checkAsync('Uji OBS: TES hilang walau Tahan Chat aktif, pesan asli tetap utuh', async () => {
     const obs = loadOverlayVM({ search: '?keep=1&fade=0', embedded: false });
     const preview = loadOverlayVM();
@@ -786,6 +805,18 @@ check('dashboard.css mendefinisikan gaya tombol Coba Transisi, [hidden], dan :fo
     const req2 = h.postedToIframe.find(m => m.data && m.data.type === 'KYP_PREVIEW_TEST_TRANSITION');
     assert.ok(req2 && req2.data.requestId !== req1.data.requestId, 'klik berulang harus mengirim request baru');
     assert.strictEqual(h.fetchCalls.length, 0, 'klik berulang tetap 0 request jaringan');
+  });
+
+  check('Bersihkan Preview membatalkan transisi yang sedang menunggu iframe', () => {
+    const h = loadDashboardVM();
+    h.selectTransition.dispatch('change');
+    h.btnTestTransition.click();
+    assert.ok(h.btnTestTransition.disabled);
+    h.sandbox.document.getElementById('clear-preview').click();
+    h.dispatchWindowMessage({ origin: h.origin, source: h.iframeWindow,
+      data: { type: 'KYP_PREVIEW_READY', href: h.previewFrame.src } });
+    assert.equal(h.btnTestTransition.disabled, false);
+    assert.ok(!h.postedToIframe.some(m => m.data.type === 'KYP_PREVIEW_TEST_TRANSITION'));
   });
 
   await checkAsync('dashboard.js: ganti dropdown cepat + klik langsung mengantrekan pilihan terbaru & abaikan ready basi', async () => {
