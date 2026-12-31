@@ -1,0 +1,22 @@
+#studio-subtabs { grid-template-columns: 1fr 1fr .6fr; }
+#studio-subtabs button { padding-inline: 3px; }
+#subtab-audio { font-size: 13px; }
+#subtab-audio input[type=checkbox], #backup-sounds { accent-color: var(--accent); vertical-align: middle; }
+#subtab-audio select { min-width: 0; font-size: 12px; padding-block: 7px; }
+#subtab-audio input[type=range] { width: 100%; min-width: 0; }
+#subtab-audio .btn { min-height: 32px; padding: 6px 10px; font-size: 12px; }
+.sound-row, #sound-files > div { display: flex; gap: 7px; align-items: center; justify-content: space-between; }
+.sound-row > select { width: auto; }
+.sound-level { display: grid; grid-template-columns: 104px 1fr 48px; gap: 6px; align-items: center; }
+.sound-level output { color: var(--text-sec); text-align: right; font-variant-numeric: tabular-nums; }
+.sound-event { display: grid; gap: 10px; border-block: 1px solid var(--border-subtle); padding-block: 14px; }
+#subtab-audio p { font-size: 12px; line-height: 1.6; color: var(--text-sec); }
+#subtab-audio p:empty { display: none; }
+#subtab-audio #audio-missing { color: var(--accent-text); }
+#sound-library summary { cursor: pointer; }
+#sound-library p, #sound-files > div { margin-block: 9px; }
+#sound-files span { overflow-wrap: anywhere; flex: 1; font-size: 12px; }
+#sound-files button { padding-inline: 5px; }
+#subtab-audio :focus-visible { outline: 2px solid var(--accent-text); }
+#backup-tools label { color: var(--text-sec); font-size: 13px; }
+#sound-indicator { color: var(--text-sec); margin-right: auto; }

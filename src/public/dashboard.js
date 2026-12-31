@@ -982,6 +982,14 @@ let lastKnownConfig = null;
 let saveQueue = Promise.resolve(true);
 let profileTools;
 let undoPatch;
+const personalization = {};
+window.savePersonalization = (key, value) => {
+  if (isBootstrapping) return;
+  personalization[key] = structuredClone(value);
+  scheduleSave();
+};
+window.flushPersonalization = () => saveConfigTimeout ? saveUserConfig() : saveQueue;
+
 
 // Only revert the display fields touched by this edit. Other Studio windows
 // may have saved unrelated theme preferences while this one was open.
@@ -990,6 +998,9 @@ function rememberEdit(before, after) {
   for (const key of ['theme', 'layout', 'pos', 'scale', 'fade', 'keep', 'transition',
     'fontFamily', 'fontSize', 'textColor', 'nameVariant', 'rememberThemePreferences']) {
     if (before[key] !== after[key]) patch[key] = before[key];
+  }
+  for (const key of ['audio', 'appearance']) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) patch[key] = before[key];
   }
   const oldLooks = before.themePreferences || {};
   const looks = after.themePreferences || {};
@@ -1066,6 +1077,7 @@ async function saveUserConfig() {
   }
 
   const current = {
+    ...personalization,
     target: currentTarget,
     targetConfirmed,
     channelProfile: currentChannelProfile,
@@ -1101,10 +1113,16 @@ async function saveUserConfig() {
   return ok;
 }
 
+function clearAppliedPersonalization(current) {
+  for (const key of ['audio', 'appearance']) {
+    if (JSON.stringify(current[key]) === JSON.stringify(personalization[key])) delete personalization[key];
+  }
+}
+
 async function persistChanges({ themePreferences: looks, clearThemePreferences: reset, ...current }) {
   const payload = {};
   for (const [key, value] of Object.entries(current)) {
-    const changed = key === 'channelProfile'
+    const changed = ['audio','appearance','channelProfile'].includes(key)
       ? JSON.stringify(value || null) !== JSON.stringify(lastKnownConfig[key] || null)
       : value !== lastKnownConfig[key];
     if (changed || unconfirmed.has(key)) payload[key] = value;
@@ -1119,7 +1137,10 @@ async function persistChanges({ themePreferences: looks, clearThemePreferences: 
       : Object.fromEntries([...pendingThemes].map(id => [id, looks[id] ?? null]));
   }
 
-  if (Object.keys(payload).length === 0) return true;
+  if (Object.keys(payload).length === 0) {
+    clearAppliedPersonalization(current);
+    return true;
+  }
   for (const key of Object.keys(payload)) unconfirmed.add(key);
   const res = await fetch('/api/config', {
     method: 'POST',
@@ -1138,10 +1159,13 @@ async function persistChanges({ themePreferences: looks, clearThemePreferences: 
   // Compare future edits against this Studio's snapshot, not another tab's changes.
   rememberEdit(lastKnownConfig, { ...lastKnownConfig, ...current, themePreferences: looks });
   lastKnownConfig = { ...saved.config, themePreferences: looks };
+  clearAppliedPersonalization(current);
   pendingThemes.clear();
   unconfirmed.clear();
   return Object.keys(payload).every(key => ['channelProfile', 'themePreferences', 'clearThemePreferences'].includes(key)
-    || lastKnownConfig[key] === payload[key]);
+    || (['audio','appearance'].includes(key)
+      ? JSON.stringify(lastKnownConfig[key]) === JSON.stringify(payload[key])
+      : lastKnownConfig[key] === payload[key]));
 }
 
 // Load Saved Configuration on Startup
@@ -1167,6 +1191,8 @@ async function loadSavedConfig() {
  */
 async function applyConfigToUI(cfg, displayOnly = false) {
   if (!cfg) return;
+  window.KYAudioUI?.set(cfg.audio);
+  window.KYLook?.set(cfg.appearance);
   rememberThemePreferences = cfg.rememberThemePreferences !== false;
   if (rememberToggle) rememberToggle.checked = rememberThemePreferences;
   themePreferences = { ...cfg.themePreferences };
@@ -2447,7 +2473,9 @@ function setupUpdaterWS() {
     ws.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
-        if (payload.type === 'UPDATE_DOWNLOAD_PROGRESS') {
+        if (payload.type === 'SOUND_REMOVED') {
+          window.KYAudioUI?.forget(payload.id);
+        } else if (payload.type === 'UPDATE_DOWNLOAD_PROGRESS') {
           const progressBar = document.getElementById('update-progress-bar');
           const progressPct = document.getElementById('update-progress-pct');
           if (progressBar) progressBar.style.width = `${payload.pct}%`;

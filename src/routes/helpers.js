@@ -66,7 +66,7 @@ function sendError(res, statusCode, message) {
 // body puluhan megabyte.
 const MAX_BODY_BYTES = 1024 * 1024;
 
-function parseJsonBody(req) {
+function parseJsonBody(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let bytes = 0;
@@ -81,9 +81,9 @@ function parseJsonBody(req) {
     req.on('data', chunk => {
       if (settled) return;
       bytes += chunk.length;
-      if (bytes > MAX_BODY_BYTES) {
+      if (bytes > limit) {
         // Hentikan pembacaan; dispatcher akan mengubahnya menjadi 413.
-        const err = new Error(`Body request terlalu besar (maksimal ${MAX_BODY_BYTES} byte)`);
+        const err = new Error(`Body request terlalu besar (maksimal ${limit} byte)`);
         err.code = 'BODY_TOO_LARGE';
         req.pause();
         fail(err);

@@ -20,7 +20,13 @@ const { legacyIdToCanonical, isLegacyThemeId } = require('./theme_ids');
 const { sanitizeFilters } = require('./chat_filter');
 const { defaultProfiles } = require('./profiles');
 
+const { audio, appearance } = require('./public/personalization');
+
+// Expanded audio and appearance settings are now stored per profile.
+const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
 const DEFAULT_CONFIG = {
+  audio: audio(),
+  appearance: appearance(),
   filters: sanitizeFilters({}),
   target: '',
   targetConfirmed: false,
@@ -162,7 +168,7 @@ class ConfigManager {
 
   getConfig(includeProfiles = false) {
     const defaults = () => {
-      const config = { ...DEFAULT_CONFIG, filters: sanitizeFilters({}) };
+      const config = { ...DEFAULT_CONFIG, audio: audio(), appearance: appearance(), filters: sanitizeFilters({}) };
       if (includeProfiles) config.profiles = defaultProfiles(config);
       return config;
     };
@@ -171,7 +177,7 @@ class ConfigManager {
         // Tolak berkas yang jelas rusak/terlalu besar (mis. tersisa payload uji)
         // alih-alih memuatnya dan menyebarkan isinya ke seluruh aplikasi.
         const stat = fs.statSync(this.configPath);
-        if (stat.size > 256 * 1024) {
+        if (stat.size > MAX_CONFIG_BYTES) {
           console.warn(`[KY-Poni ConfigManager] config.json terlalu besar (${stat.size} byte), memakai default.`);
           return defaults();
         }
@@ -204,7 +210,19 @@ class ConfigManager {
         }
         const config = { ...DEFAULT_CONFIG, ...clean };
         config.filters = sanitizeFilters(clean.filters);
-        if (includeProfiles) config.profiles = parsed.profiles ?? defaultProfiles(config);
+        config.audio = audio(clean.audio);
+        config.appearance = appearance(clean.appearance);
+        if (includeProfiles) {
+          config.profiles = parsed.profiles ?? defaultProfiles(config);
+          // Local v1.7 profiles predate the two per-profile settings groups.
+          if (Array.isArray(config.profiles.items)) {
+            for (const item of config.profiles.items) {
+              if (!item?.look || typeof item.look !== 'object') continue;
+              item.look.audio = audio(item.look.audio);
+              item.look.appearance = appearance(item.look.appearance);
+            }
+          }
+        }
         config.rememberThemePreferences = clean.rememberThemePreferences !== false;
         // v1.5.2 hanya punya tampilan aktif. Migrasi di memori sampai simpan berikutnya.
         config.themePreferences = sanitizeThemePreferences(clean.themePreferences ?? { [config.theme]: config });
@@ -228,7 +246,7 @@ class ConfigManager {
    */
   updateConfig(updates) {
     const current = this.getConfig(true);
-    const sanitized = this.sanitizeUpdates(updates);
+    const sanitized = this.sanitizeUpdates(updates, current);
     const updated = { ...current, ...sanitized };
     // A Studio only owns the themes it edited. Null resets one theme.
     if (sanitized.themePreferences || updates?.clearThemePreferences === true) {
@@ -255,9 +273,11 @@ class ConfigManager {
    * Key tak dikenal DIBUANG (bukan dikembalikan sebagai error) supaya klien lama
    * yang mengirim field tambahan tidak tiba-tiba gagal menyimpan preferensi.
    */
-  sanitizeUpdates(updates) {
+  sanitizeUpdates(updates, current = {}) {
     if (!updates || typeof updates !== 'object') return {};
     const out = sanitizeThemeLook(updates);
+    if ('audio' in updates) out.audio = audio(updates.audio, current.audio);
+    if ('appearance' in updates) out.appearance = appearance(updates.appearance, current.appearance);
     if ('filters' in updates) out.filters = sanitizeFilters(updates.filters);
     if (typeof updates.rememberThemePreferences === 'boolean') {
       out.rememberThemePreferences = updates.rememberThemePreferences;
@@ -344,7 +364,7 @@ class ConfigManager {
   resetConfig() {
     try {
       this.writeAtomic(DEFAULT_CONFIG);
-      return { ...DEFAULT_CONFIG };
+      return this.getConfig();
     } catch (e) {
       throw new Error(`Gagal mereset konfigurasi: ${e.message}`);
     }
@@ -352,7 +372,7 @@ class ConfigManager {
 
   serializeConfig(payload) {
     const json = JSON.stringify(payload, null, 2);
-    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Ukuran konfigurasi melebihi 256 KB.');
+    if (Buffer.byteLength(json) > MAX_CONFIG_BYTES) throw new Error('Ukuran konfigurasi melebihi 2 MB.');
     return json;
   }
 

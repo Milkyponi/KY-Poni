@@ -2,6 +2,7 @@
   const byId = id => document.getElementById(id);
   const pause = byId('live-pause');
   const hide = byId('live-hide');
+  const mute = byId('live-mute');
   const clear = byId('live-clear');
   const feedback = byId('live-feedback');
   const panel = byId('stream-check');
@@ -31,6 +32,7 @@
   let generation = 0;
   let pending = false;
   pause.dataset.hint = pause.title;
+  mute.dataset.hint = mute.title;
   hide.dataset.hint = hide.title;
   async function refresh(action) {
     if (pending) return;
@@ -40,18 +42,19 @@
       const state = await request('live', action && {action});
       if (current !== generation) return;
       toggle(pause, state.paused, state.paused ? 'Lanjutkan' : 'Jeda');
+      toggle(mute, state.muted, state.muted ? 'Bunyikan' : 'Bisukan');
       toggle(hide, state.hidden, state.hidden ? 'Tampilkan' : 'Sembunyikan');
       for (const field of panel.querySelectorAll('#live-stats dd')) {
         const key = field.id.slice(5);
         field.textContent = key === 'elapsed' ? duration(state.elapsed) : state[key];
       }
-      pause.disabled = hide.disabled = clear.disabled = false;
+      mute.disabled = pause.disabled = hide.disabled = clear.disabled = false;
       feedback.textContent = action === 'clear' ? 'OBS dibersihkan' :
         [state.paused && 'Dijeda', state.hidden && 'Tersembunyi'].filter(Boolean).join(' · ');
     } catch {
       if (current !== generation) return;
       feedback.textContent = 'Server tidak merespons';
-      pause.disabled = hide.disabled = clear.disabled = true;
+      mute.disabled = pause.disabled = hide.disabled = clear.disabled = true;
       for (const field of panel.querySelectorAll('#live-stats dd')) field.textContent = '—';
     } finally {
       if (action) pending = false;
@@ -59,6 +62,7 @@
   }
   pause.onclick = () => refresh(pause.getAttribute('aria-pressed') === 'true' ? 'resume' : 'pause');
   hide.onclick = () => refresh(hide.getAttribute('aria-pressed') === 'true' ? 'show' : 'hide');
+  mute.onclick = () => refresh(mute.getAttribute('aria-pressed') === 'true' ? 'unmute' : 'mute');
   clear.onclick = () => refresh('clear');
   panel.addEventListener('toggle', () => { if (panel.matches(':popover-open')) refresh(); });
   async function poll() {

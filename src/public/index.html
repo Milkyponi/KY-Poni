@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/profiles.css">
   <link rel="stylesheet" href="/live.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <link rel="stylesheet" href="/audio.css">
 </head>
 <body>
 
@@ -17,7 +19,7 @@
     <div class="brand-wrapper">
       <img src="/assets/logo.svg" alt="KY-Poni" class="brand-logo">
       <div class="brand-title">KY-Poni</div>
-      <span id="header-version-badge" class="header-version-badge">v1.7.0</span>
+      <span id="header-version-badge" class="header-version-badge">v1.8.0</span>
       <div class="save-feedback">
         <span id="save-status" role="status" aria-live="polite">Memuat…</span>
         <button type="button" id="retry-save" hidden>Coba lagi</button>
@@ -191,6 +193,7 @@
         <div id="studio-subtabs" class="studio-subtabs" role="tablist">
           <button type="button" class="subtab-btn active" data-subtab="subtab-layout" role="tab" aria-selected="true">Tema &amp; Posisi</button>
           <button type="button" class="subtab-btn" data-subtab="subtab-custom" role="tab" aria-selected="false">Teks &amp; Waktu</button>
+          <button type="button" class="subtab-btn" data-subtab="subtab-audio" role="tab" aria-selected="false">Audio</button>
         </div>
 
         <!-- 3A. Sub-Tab Pane: Theme & Layout -->
@@ -283,6 +286,7 @@
           </div>
 
           <!-- Summary Box: Active Text & Timer -->
+          <div id="appearance-tools"></div>
           <div class="sidebar-summary-box">
             <div class="summary-label">Setelan Teks &amp; Timer Aktif</div>
             <div id="summary-custom-text" class="summary-value">Sedang (16px) &middot; Optima Nova &middot; 8 dtk</div>
@@ -421,6 +425,38 @@
           </div>
         </div>
 
+        <div id="subtab-audio" class="subtab-pane">
+          <div class="sound-row">
+            <label><input type="checkbox" id="audio-enabled"> Suara overlay</label><small id="sound-indicator"></small>
+            <select id="audio-preset" aria-label="Preset audio" title="Atur volume dan jeda tanpa mengganti pilihan suara">
+              <option value="" disabled selected>Preset</option>
+              <option>Senyap</option><option>Ringan</option><option>Normal</option><option>Ramai</option>
+            </select>
+          </div>
+          <label class="sound-level">Volume utama<input id="audio-volume" type="range" class="scale-slider" min="0" max="100"><output for="audio-volume"></output></label>
+          <label class="sound-level" title="Jarak minimum antarsuara. Super Chat dan membership diprioritaskan.">Jeda<input id="audio-cooldown" type="range" class="scale-slider" min="0" max="10000" step="100"><output for="audio-cooldown"></output></label>
+          <div class="sound-event">
+            <label for="audio-role">Jenis pesan</label>
+            <select id="audio-role"></select>
+            <label><input type="checkbox" id="event-enabled"> Bunyikan pesan ini</label>
+            <select id="event-sound" aria-label="Efek suara"></select>
+            <label class="sound-level">Volume pesan<input id="event-volume" type="range" class="scale-slider" min="0" max="100"><output for="event-volume"></output></label>
+          </div>
+          <p id="audio-missing" role="status"></p>
+          <div class="sound-row">
+            <button class="btn btn-secondary" id="audio-preview" title="Dengarkan di Studio saja, termasuk saat suara overlay nonaktif">Dengar di Studio</button>
+            <button class="btn btn-secondary" id="audio-test" title="Kirim suara uji ke Browser Source setelah konfirmasi">Uji Audio OBS</button>
+          </div>
+          <p id="audio-message" role="status"></p>
+          <details id="sound-library">
+            <summary>Suara kustom</summary>
+            <p>Pilih WAV, OGG atau MP3 hingga 5 MB dan 10 detik. Dengarkan sebelum memakai suara untuk jenis pesan yang dipilih.</p>
+            <input type="file" id="sound-file" hidden accept=".wav,.ogg,.mp3">
+            <button class="btn btn-secondary" id="sound-add">Pilih berkas</button>
+            <div id="sound-files"></div>
+          </details>
+          <button class="btn-sim" id="audio-reset" title="Pulihkan setelan audio tanpa menghapus berkas suara">Reset audio</button>
+        </div>
       </aside>
 
       <!-- Right Panel: Live Preview Canvas & Single-Row Simulator -->
@@ -454,6 +490,9 @@
           </button>
           <button id="live-hide" class="btn-sim" disabled aria-pressed="false" title="Sembunyikan overlay tanpa memutus koneksi">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8Q8 -2 15 8Q8 18 1 8Z"/><circle cx="8" cy="8" r="2"/></svg><span>Sembunyikan</span>
+          </button>
+          <button id="live-mute" class="btn-sim" disabled aria-pressed="false" title="Bisukan semua suara overlay sampai diaktifkan kembali">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2zM12 5q4 3 0 6"/></svg><span>Bisukan</span>
           </button>
           <button id="live-clear" class="btn-sim" disabled title="Hapus pesan yang sedang tampil di overlay OBS">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M6 2h4M4 4l1 10h6l1-10"/></svg>Bersihkan OBS
@@ -596,7 +635,7 @@
           <div class="settings-list">
             <div class="settings-list-item">
               <span class="settings-item-label">Versi Terpasang</span>
-              <span id="settings-current-ver" class="settings-item-value mono">v1.7.0</span>
+              <span id="settings-current-ver" class="settings-item-value mono">v1.8.0</span>
             </div>
             <div class="settings-list-item">
               <span class="settings-item-label">Kanal Distribusi</span>
@@ -762,7 +801,7 @@
             <h2 id="modal-update-title" class="modal-title">Pembaruan Tersedia</h2>
             <div class="modal-version-meta">
               <span id="modal-update-version" class="modal-version-pill">KY-Poni</span>
-              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.7.0</span></span>
+              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.8.0</span></span>
             </div>
           </div>
         </div>
@@ -814,6 +853,11 @@
   <script src="/stream_check.js"></script>
   <script src="/profiles_ui.js"></script>
   <script src="/live_ui.js"></script>
+  <script src="/personalization.js"></script>
+  <script src="/appearance.js"></script>
+  <script src="/appearance_ui.js"></script>
+  <script src="/sounds.js"></script>
+  <script src="/audio_ui.js"></script>
   <script src="/dashboard.js"></script>
 </body>
 </html>

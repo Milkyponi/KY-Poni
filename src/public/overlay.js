@@ -46,6 +46,14 @@
   // slider terasa instan tanpa menunggu simpan ke disk.
   var isPreview = urlParams.get('preview') === '1';
 
+  var player = !isPreview && window.KYSounds ? window.KYSounds.create() : null;
+  var audioConfig = null;
+  var live = { muted: false, paused: false, hidden: false };
+
+  function isSilent() {
+    return live.muted || live.paused || live.hidden;
+  }
+
   // Cache khusus profil Chromium OBS. Dashboard TIDAK boleh menulis kunci ini:
   // kalau dua sisi menulis, nilai lama bisa menang atas config baru.
   var CACHE_KEY = 'kyp-overlay-settings-cache-v1';
@@ -276,6 +284,7 @@
         fade: config.fade,
         keep: config.keep,
         transition: config.transition,
+        appearance: config.appearance,
       }));
     } catch (e) {
       // localStorage penuh/diblokir: overlay tetap jalan dengan config server.
@@ -311,11 +320,18 @@
   }
 
   function resolve(config) {
-    return Settings.resolveSettings({
+    if (player) {
+      if (JSON.stringify(audioConfig) !== JSON.stringify(config?.audio)) player.stop();
+      audioConfig = config?.audio;
+    }
+    var result = Settings.resolveSettings({
       search: window.location.search,
       config: config,
       preview: isPreview,
     });
+    result.appearance = config?.appearance;
+    result.max = window.KYAppearance?.normalize(result.appearance).maxMessages || result.max;
+    return result;
   }
 
   // ---------------------------------------------------------------- penerapan setelan
@@ -453,6 +469,15 @@
   }
 
   function buildEntry(item) {
+    var el = renderEntry(item);
+    if (el && window.KYAppearance) {
+      var role = window.KYSounds?.roleOf(item);
+      window.KYAppearance.apply(el, role === 'membership' ? 'member' : role);
+    }
+    return el;
+  }
+
+  function renderEntry(item) {
     if (window.KYPoniTheme && typeof window.KYPoniTheme.renderMessage === 'function') {
       try {
         return window.KYPoniTheme.renderMessage(item, context);
@@ -504,7 +529,7 @@
     el.addEventListener('animationend', clear);
     // Jaring pengaman: bila `animationend` tidak pernah datang (animasi dibatalkan
     // karena halaman tidak dirender, durasi 0, dsb), kelas tetap dibersihkan.
-    setTimeout(clear, 1200);
+    setTimeout(clear, 1200 * Math.max(1, 100 / (window.KYAppearance?.read().speed || 100)));
   }
 
   function rebuildDom() {
@@ -563,6 +588,7 @@
     syncContext();
     applyCssVariables();
     applyCanvasClasses();
+    window.KYAppearance?.set(settings.appearance);
     applyTransitionSettings();
     applyNameVariantSettings();
 
@@ -650,6 +676,13 @@
       flow.appendChild(el);
     }
 
+    var speed = window.KYAppearance?.read().speed || 100;
+    if (speed !== 100 && el.getAnimations) {
+      for (var animation of el.getAnimations()) {
+        if (animation.animationName?.startsWith('kyp-enter-')) animation.playbackRate = speed / 100;
+      }
+    }
+
     visible.push({
       item: item,
       expiresAt: settings.fade > 0 ? Date.now() + settings.fade * 1000 : Infinity,
@@ -694,11 +727,13 @@
         layout: settings ? settings.layout : null,
         pos: settings ? settings.pos : null,
         preview: isPreview,
+        audio: Boolean(player),
       }));
 
       // Sambung ulang setelah putus: ambil config terkini, karena broadcast yang
       // terlewat selama koneksi mati tidak akan dikirim ulang oleh server.
       if (hasConnectedOnce) {
+        player?.forget();
         fetchConfig(4000).then(function (cfg) {
           if (!cfg) return;
           writeCache(cfg);
@@ -718,6 +753,10 @@
       }
 
       if (payload.type === 'SYSTEM_STATUS' || payload.type === 'LIVE_STATE') {
+        for (var flag of Object.keys(live)) {
+          if (typeof payload.data?.[flag] === 'boolean') live[flag] = payload.data[flag];
+        }
+        if (isSilent()) player?.stop();
         if (!isPreview && payload.data && typeof payload.data.hidden === 'boolean') {
           // Keep measuring layout and expiring messages while OBS is hidden.
           if (payload.data.hidden) canvas.style.setProperty('opacity', '0', 'important');
@@ -726,6 +765,10 @@
         return;
       }
 
+      if (payload.type === 'SOUND_REMOVED') {
+        player?.forget(payload.id);
+        return;
+      }
       if (payload.type === 'OVERLAY_CLEAR') {
         if (isPreview) return;
         pending = [];
@@ -747,7 +790,17 @@
         return;
       }
 
+      if (payload.type === 'AUDIO_TEST') {
+        if (player && !isSilent() && payload.data) {
+          player.preview(payload.data.role, payload.data.theme, payload.data.audio);
+        }
+        return;
+      }
+
       if (payload.type === 'CHAT_MESSAGE') {
+        if (player && payload.audible === true && !isSilent()) {
+          player.play(payload.data, settings?.theme, audioConfig);
+        }
         handleIncoming(payload.data);
         return;
       }
@@ -756,7 +809,13 @@
         // Iframe preview sudah dimuat ulang oleh dashboard dengan URL berparameter.
         // Kalau ia juga bereaksi pada broadcast, ia akan reload dirinya sendiri di
         // tengah orang menggeser slider — kedipan yang tidak perlu.
-        if (isPreview) return;
+        if (isPreview) {
+          if (payload.config?.appearance) {
+            window.KYAppearance?.set(payload.config.appearance);
+            if (settings) settings.max = window.KYAppearance?.read().maxMessages || resolve(payload.config).max;
+          }
+          return;
+        }
 
         var nextConfig = payload.config || {};
         writeCache(nextConfig);
@@ -781,6 +840,7 @@
     };
 
     ws.onclose = function () {
+      player?.stop();
       console.warn('[KY-Poni Core Overlay] Connection closed. Reconnecting in 3s...');
       setTimeout(connectWebSocket, 3000);
     };

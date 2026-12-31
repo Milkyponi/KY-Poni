@@ -5,6 +5,7 @@ class LiveSession {
   constructor(filters) {
     this.paused = false;
     this.hidden = false;
+    this.muted = false;
     this.filter = new ChatFilter(filters);
     this.reset(null, null);
   }
@@ -37,7 +38,7 @@ class LiveSession {
 
   snapshot(now = Date.now()) {
     const elapsed = this.started === null ? 0 : Math.max(0, Math.floor(((this.ended ?? now) - this.started) / 1000));
-    return { paused: this.paused, hidden: this.hidden, elapsed, ...this.stats };
+    return { muted: this.muted, paused: this.paused, hidden: this.hidden, elapsed, ...this.stats };
   }
 
   updateFilters(raw) {

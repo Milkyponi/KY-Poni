@@ -1,9 +1,12 @@
 const fs = require('node:fs');
 const { isDeepStrictEqual } = require('node:util');
 
+const { audio, appearance } = require('./public/personalization');
+const { SoundStore, prepareSounds } = require('./sound_store');
+
 const LAYOUT = ['layout', 'pos', 'scale', 'fade', 'keep', 'transition'];
 const TEXT = ['fontFamily', 'fontSize', 'textColor', 'nameVariant'];
-const APPEARANCE = ['theme', ...LAYOUT, ...TEXT];
+const APPEARANCE = ['theme', 'appearance', 'audio', ...LAYOUT, ...TEXT];
 const PORTABLE = [...APPEARANCE, 'rememberThemePreferences', 'themePreferences', 'filters'];
 
 function pick(config, fields = APPEARANCE) {
@@ -22,7 +25,7 @@ function validName(name) {
 }
 
 function backup(config, profiles) {
-  return { kind: 'backup', version: 1, config: pick(config, PORTABLE), profiles };
+  return { kind: 'backup', version: 2, config: pick(config, PORTABLE), profiles };
 }
 
 // Impor harus lengkap dan lolos skema tanpa kehilangan nilai secara diam-diam.
@@ -52,14 +55,34 @@ function validateProfiles(manager, profiles) {
 }
 
 function validateImport(manager, data) {
-  if (data?.version !== 1) invalid();
+  if (![1, 2].includes(data?.version)) invalid();
+  const keys = data.kind === 'profile' ? ['profile'] : ['config', 'profiles'];
+  const allowed = ['version', 'kind', ...keys];
+  if (data.version === 2) allowed.push('sounds');
+  if (Object.keys(data).some(key => !allowed.includes(key))) invalid();
+
+  if (data.version === 1) {
+    const upgrade = look => {
+      if (!look || typeof look !== 'object' || 'appearance' in look || 'audio' in look) invalid();
+      Object.assign(look, { audio: audio(), appearance: appearance() });
+    };
+    if (data.kind === 'profile') upgrade(data.profile?.look);
+    else {
+      upgrade(data.config);
+      if (!Array.isArray(data.profiles?.items)) invalid();
+      for (const item of data.profiles.items) upgrade(item?.look);
+    }
+  }
   if (data.kind === 'profile') return checkProfile(manager, data.profile);
   if (data.kind !== 'backup') invalid();
   check(manager, data.config, PORTABLE);
   validateProfiles(manager, data.profiles);
 }
 
-function profileAction(manager, defaults, body) {
+async function profileAction(manager, defaults, body) {
+  const store = new SoundStore(manager);
+  // Parse audio before reading current state. Never hold a stale config across an await.
+  const pending = body?.action === 'import' ? await prepareSounds(body.data) : [];
   const { profiles, ...config } = manager.getConfig(true);
   validateProfiles(manager, profiles);
   const { items, active } = profiles;
@@ -90,8 +113,13 @@ function profileAction(manager, defaults, body) {
   let beforeImport;
   switch (body?.action) {
     case 'list': return state();
-    case 'export': return { data: backup(config, profiles) };
-    case 'exportProfile': return { data: { kind: 'profile', version: 1, profile: current } };
+    case 'export':
+    case 'exportProfile': {
+      const data = body.action === 'export' ? backup(config, profiles)
+        : { kind: 'profile', version: 2, profile: current };
+      if (body.includeSounds === true) store.export(data);
+      return { data };
+    }
     case 'create':
     case 'duplicate':
     case 'rename': {
@@ -153,12 +181,16 @@ function profileAction(manager, defaults, body) {
     default: throw new Error('Aksi profil tidak dikenal.');
   }
   const next = { ...config, profiles };
-  if (beforeImport) {
-    // Pastikan berkas tujuan muat sebelum mengganti cadangan sebelumnya.
-    manager.serializeConfig(next);
-    manager.writeAtomic(beforeImport, rollback);
+  function commit() {
+    if (beforeImport) {
+      // Pastikan berkas tujuan muat sebelum mengganti cadangan sebelumnya.
+      manager.serializeConfig(next);
+      manager.writeAtomic(beforeImport, rollback);
+    }
+    manager.writeAtomic(next);
   }
-  manager.writeAtomic(next);
+  if (beforeImport && body.data.sounds) store.import(body.data, pending, commit);
+  else commit();
   return state();
 }
 

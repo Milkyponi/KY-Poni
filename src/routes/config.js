@@ -4,16 +4,45 @@
 
 const { sendJson, sendError, parseJsonBody, sendBodyError } = require('./helpers');
 
+const { SoundStore, validate } = require('../sound_store');
 const { profileAction } = require('../profiles');
 const { DEFAULT_CONFIG } = require('../config_manager');
 
 async function handleConfigRoutes(req, res, pathname, ctx) {
   const { configManager, broadcast } = ctx;
 
+  if (pathname === '/api/sounds' || pathname.startsWith('/api/sounds/')) {
+    const store = new SoundStore(configManager);
+    try {
+      if (req.method === 'GET' && pathname === '/api/sounds') {
+        sendJson(res, 200, { sounds: store.list() });
+      } else if (req.method === 'POST' && pathname === '/api/sounds') {
+        const upload = await parseJsonBody(req, 7 * 1024 * 1024);
+        sendJson(res, 200, store.save(await validate(upload)));
+      } else if (req.method === 'POST' && pathname === '/api/sounds/delete') {
+        const {id} = await parseJsonBody(req);
+        store.remove(id);
+        broadcast({type:'SOUND_REMOVED', id});
+        sendJson(res, 200, { success: true });
+      } else if (req.method === 'GET') {
+        const sound = store.read(pathname.slice('/api/sounds/'.length));
+        if (!sound) sendError(res, 404, 'Suara tidak ditemukan.');
+        else {
+          res.writeHead(200, { 'Content-Type': sound.mime, 'Content-Length': sound.bytes.length,
+            'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          res.end(sound.bytes);
+        }
+      } else sendError(res, 405, 'Metode tidak didukung.');
+    } catch (err) {
+      sendBodyError(res, err);
+    }
+    return true;
+  }
+
   if (pathname === '/api/profiles' && ['GET', 'POST'].includes(req.method)) {
     try {
-      const body = req.method === 'GET' ? { action: 'list' } : await parseJsonBody(req);
-      const result = profileAction(configManager, DEFAULT_CONFIG, body);
+      const body = req.method === 'GET' ? { action: 'list' } : await parseJsonBody(req, 42 * 1024 * 1024);
+      const result = await profileAction(configManager, DEFAULT_CONFIG, body);
       if (!result.data && body.action !== 'list') broadcastConfigUpdate(result.config, broadcast);
       sendJson(res, 200, result);
     } catch (err) {

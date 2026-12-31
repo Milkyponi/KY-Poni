@@ -1,0 +1,60 @@
+/* Studio */
+#appearance-tools summary { cursor: pointer; display: list-item; }
+.ky-look-body { display: grid; gap: 10px; margin-top: 14px; font-size: 12px; color: var(--text-sec); }
+.ky-look-body strong { color: var(--text-main); margin-top: 4px; }
+.ky-switches, .ky-switches label, .ky-color { display: flex; align-items: center; gap: 6px; }
+.ky-switches { flex-wrap: wrap; gap: 10px; }
+.ky-switches input { accent-color: var(--accent); }
+.ky-color label { flex: 1; }
+.ky-color input { width: 38px; height: 26px; cursor: pointer; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 6px; }
+.ky-color .ky-theme-color { background: linear-gradient(110deg, #9e195d, #d970a8, #94c5fd); }
+.ky-theme-color::-webkit-color-swatch { opacity: 0; }
+.ky-look-body button { font: inherit; padding: 5px 10px; border: 1px solid var(--border-strong); color: var(--text-main); background: var(--bg-elevated); border-radius: 6px; cursor: pointer; }
+.ky-look-body button:hover:enabled { border-color: var(--accent-text); }
+.ky-look-body button:disabled { cursor: default; color: var(--text-sec); background: transparent; }
+
+/* OBS and preview */
+#chat-canvas #chat-flow { gap: calc(var(--kyp-flow-gap, 12px) + var(--ky-gap, 0px)); }
+#chat-canvas.layout-horizontal #chat-flow { gap: calc(var(--kyp-flow-gap-horizontal, 16px) + var(--ky-gap, 0px)); }
+.ky-hide-avatar :is(.author-avatar, .au-avatar),
+.ky-hide-badges :is(.author-badge, .superchat-amount-banner, .membership-badge-banner,
+  .p5-badge-member, .p5-badge-amount, .p3r-badge, .aa-badge, .au-badge, .p4g-badge,
+  .hades-state-pill, .hades-caste-title, .ut-badge-member, .ut-badge-superchat,
+  .cp-badge-member, .cp-badge-superchat) { display: none !important; }
+#chat-canvas.ky-shadow :is(.message-text, .p5-message-text, .p3r-message-text, .aa-message-text,
+  .au-message-text, .p4g-message-text, .hades-message-text, .ut-message-body, .cp-message-body) {
+  text-shadow: 0 1px 2px #000, 0 2px 5px #000b;
+}
+
+/* Image-backed themes keep the text outside the translucent skin. */
+.ky-translucent :is(.p5-skin, .p5-skin-9slice, .p3r-skin-9slice, .aa-box-skin, .au-skin,
+  .hades-box-skin, .p4g-box-skin, .p4g-top-bars, .p4g-right-ornament, .p4g-br-ornament,
+  .p4g-sc-accent) { opacity: var(--ky-alpha); }
+
+/* Classic, Undertale and Cyberpunk draw their background on the text container. */
+.ky-translucent .bubble-body { --ky-bg: var(--bg-bubble); --ky-line: var(--border-bubble); }
+.ky-translucent .is-superchat .bubble-body { --ky-bg: rgba(32,22,8,.9); --ky-line: #f59e0b; }
+.ky-translucent .ut-dialogue-box { --ky-bg: var(--ut-black); --ky-line: var(--ut-white); }
+.ky-translucent .cp-hud-box { --ky-bg: rgba(11,14,20,.88); --ky-line: var(--cp-yellow); }
+#chat-canvas.ky-translucent :is(.bubble-body, .ut-dialogue-box, .cp-hud-box) {
+  background-color: color-mix(in srgb, var(--ky-bg) calc(var(--ky-alpha) * 100%), transparent);
+  border-color: color-mix(in srgb, var(--ky-line) calc(var(--ky-alpha) * 100%), transparent);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+[data-ky-role="owner"] { --ky-name: var(--ky-owner); }
+[data-ky-role="mod"] { --ky-name: var(--ky-mod); }
+[data-ky-role="member"] { --ky-name: var(--ky-member); }
+[data-ky-role="chat"] { --ky-name: var(--ky-chat); }
+[data-ky-role="superchat"] { --ky-name: var(--ky-superchat); }
+#chat-canvas.ky-custom-owner [data-ky-role="owner"],
+#chat-canvas.ky-custom-mod [data-ky-role="mod"],
+#chat-canvas.ky-custom-member [data-ky-role="member"],
+#chat-canvas.ky-custom-chat [data-ky-role="chat"],
+#chat-canvas.ky-custom-superchat [data-ky-role="superchat"] {
+  & :is(.author-name, .p5-char, .p3r-username, .aa-author-name, .au-username,
+    .hades-author-name, .p4g-author-name, .ut-author-name, .cp-author-name) {
+    color: var(--ky-name) !important;
+  }
+}

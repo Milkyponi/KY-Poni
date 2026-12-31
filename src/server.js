@@ -69,6 +69,7 @@ function streamStatus() {
     profile: youtubeIngest.channelProfile || null,
     messageCount: youtubeIngest.messageCount,
     lastMessageAt: youtubeIngest.lastMessageAt,
+    muted: live.muted,
     hidden: live.hidden,
     paused: live.paused,
     overlayCount: externalOverlays.size,
@@ -97,6 +98,7 @@ wss.on('connection', (ws) => {
     try {
       const data = JSON.parse(message);
       if (data.type === 'REGISTER_OVERLAY') {
+        ws.audio = data.audio === true;
         setExternalOverlay(ws, data.preview === false);
       }
     } catch (e) {
@@ -115,10 +117,23 @@ wss.on('connection', (ws) => {
 function broadcast(payload) {
   // Reload only after a configuration write. Never read disk on the chat path.
   if (payload.type === 'CONFIG_UPDATED') live.updateFilters(configManager.getConfig().filters);
+  // Elect one audio-capable Browser Source. The next connected source
+  // takes over on disconnect. Studio and older clients remain silent.
+  const testing = payload.type === 'AUDIO_TEST';
+  const chat = payload.type === 'CHAT_MESSAGE' && !String(payload.data.id).startsWith('sim_');
+  let sink;
+  if ((testing || chat) && !live.paused && !live.hidden && !live.muted) {
+    sink = [...externalOverlays].find(ws => ws.audio && ws.readyState === 1);
+  }
   const json = JSON.stringify(payload);
+  if (testing) {
+    if (!sink) return false;
+    sink.send(json);
+    return true;
+  }
   for (const client of connectedClients) {
     if (client.readyState === 1 /* OPEN */) {
-      client.send(json);
+      client.send(client === sink ? JSON.stringify({ ...payload, audible: true }) : json);
     }
   }
 }

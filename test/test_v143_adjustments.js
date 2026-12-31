@@ -269,6 +269,7 @@ function bootDashboard(opts = {}) {
   }
 
   const sandbox = {
+    structuredClone,
     console: { log() {}, warn() {}, error() {}, info() {} },
     document: {
       getElementById: (id) => getEl(id),
@@ -316,6 +317,8 @@ function bootDashboard(opts = {}) {
   const instrumented = `${source}
 ;globalThis.__ky = {
   saveUserConfig,
+  edit: window.savePersonalization,
+  pending: personalization,
   selectThemeFromCatalog,
   installTheme,
   applyThemePresets,
@@ -472,6 +475,16 @@ async function flush(n = 10) {
     );
     assert.strictEqual(h.ky.currentFontSize, 14);
     assert.strictEqual(h.getEl('input-color-hex').value, '#FFDD00');
+  });
+
+  await checkAsync('v1.8.0: reset ke nilai sama tidak terbawa ke profil berikutnya', async () => {
+    const h = bootDashboard({ config: { audio: {enabled:false}, appearance: {opacity:100} } });
+    await flush();
+    await h.ky.saveUserConfig();
+    h.ky.edit('audio', {enabled:false});
+    h.ky.edit('appearance', {opacity:100});
+    await h.ky.saveUserConfig();
+    assert.equal(Object.keys(h.ky.pending).length, 0);
   });
 
   await checkAsync('v1.6.0: ganti cepat, mulai ulang, dan reset satu tema tetap menjaga tema lain', async () => {

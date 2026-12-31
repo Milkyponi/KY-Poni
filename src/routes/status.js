@@ -20,6 +20,19 @@ function handleStatusRoutes(req, res, pathname, ctx) {
               return sendError(res, 400, 'Teks uji maksimal 4000 karakter.');
             }
             return sendJson(res, 200, live.test(body));
+          case 'audioTest': {
+            if (body.confirmed !== true || !['chat','mod','member','owner','superchat','membership'].includes(body.role)) {
+              return sendError(res, 400, 'Konfirmasi dan jenis suara diperlukan.');
+            }
+            const { audio, theme } = ctx.configManager.getConfig();
+            const sent = broadcast({ type: 'AUDIO_TEST', data: { audio, theme, role: body.role } });
+            if (!sent) return sendError(res, 409, 'Hubungkan overlay terbaru dan matikan jeda, sembunyikan, serta bisu.');
+            return sendJson(res, 200, { success: true });
+          }
+          case 'mute':
+          case 'unmute':
+            live.muted = body.action === 'mute';
+            break;
           case 'pause':
           case 'resume':
             live.paused = body.action === 'pause';

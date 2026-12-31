@@ -19,6 +19,7 @@
   <!-- v1.3.0: Lapisan animasi MASUK chat. Dimuat SETELAH stylesheet tema karena
        animasi masuk bukan lagi milik tema — berkas ini satu-satunya sumbernya. -->
   <link rel="stylesheet" href="/overlay_transitions.css">
+  <link rel="stylesheet" href="/appearance.css">
   <style>
     /* Tetap sembunyi tepat waktu saat tab latar menunda timer JavaScript. */
     @keyframes hide-obs-test {
@@ -66,6 +67,9 @@
   <!-- Resolver arah transisi. Wajib SEBELUM overlay.js: overlay.js membaca
        window.KYPoniTransitions saat inisialisasi untuk memasang data-transition. -->
   <script src="/overlay_transitions.js"></script>
+  <script src="/personalization.js"></script>
+  <script src="/appearance.js"></script>
+  <script src="/sounds.js"></script>
   <script src="/overlay.js"></script>
 </body>
 </html>

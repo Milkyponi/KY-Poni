@@ -91,10 +91,10 @@ test('impor terlalu besar tidak mengganti cadangan yang masih dapat dipulihkan',
   await edit({ scale: 145 });
   await call({ action: 'import', data });
   const look = data.profiles.items[0].look;
-  const items = Array.from({ length: 800 }, (_, i) => ({ name: 'Siaran ' + i, look }));
+  const items = Array.from({ length: 1800 }, (_, i) => ({ name: 'Siaran ' + i, look }));
   data.profiles = { active: items[0].name, items };
   const result = await call({ action: 'import', data }, 400);
-  assert.match(result.error, /256 KB/);
+  assert.match(result.error, /2 MB/);
   assert.equal((await call()).config.scale, 100);
   assert.equal((await call({ action: 'restore' })).config.scale, 145);
 });

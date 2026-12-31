@@ -1,6 +1,6 @@
 # KY-Poni
 
-Overlay chat YouTube Live untuk OBS Studio dengan tampilan antarmuka video game. Aplikasi ini berjalan penuh di komputer kamu pada `localhost:19840`, tanpa login Google, tanpa API key, dan tanpa server perantara.
+Overlay chat YouTube Live karya Milkyponi untuk OBS Studio dengan tampilan antarmuka video game. Aplikasi ini berjalan penuh di komputer kamu pada `localhost:19840`, tanpa login Google, tanpa API key, dan tanpa server perantara.
 
 ![Studio KY-Poni](docs/screenshots/studio.png)
 
@@ -56,6 +56,20 @@ Studio memakai tampilan sebelumnya sebagai profil **Utama**. Atur tampilan lalu 
 **Kelola** menyediakan duplikasi, ganti nama, hapus, reset tata letak, reset teks dan muat ulang profil. **Urungkan** memulihkan satu perubahan tampilan terakhir dalam sesi. Bila tema profil belum terpasang, pasang melalui Katalog.
 
 Di **Pengaturan → Cadangan KY-Poni**, ekspor semua profil beserta tampilan dan filter, atau ekspor satu profil tersimpan. JSON tidak memuat kanal yang terhubung atau berkas tema. Cadangan lengkap mencakup daftar pengguna yang disaring. Periksa isinya sebelum berbagi. Impor profil menambahkan profil baru. Impor lengkap mengganti pengaturan. **Batalkan impor terakhir** memulihkan kondisi sebelum impor.
+
+## Suara di Studio dan OBS
+
+Setelah pembaruan dari v1.7.0, efek suara tetap nonaktif. Buka **Studio → Audio**, pilih jenis pesan dan klik **Dengar di Studio**. Pilihan **Ikuti tema** menyesuaikan efek dengan tema aktif. Kamu juga bisa menetapkan satu efek tertentu untuk chat biasa, moderator, pemilik kanal, member, Super Chat atau membership baru.
+
+- Gunakan **Ringan**, **Normal** atau **Ramai** untuk mengaktifkan suara dengan volume dan jeda berbeda. **Senyap** menonaktifkan suara otomatis. Volume utama dan volume pesan bekerja bersama.
+- **Uji Audio OBS** memerlukan konfirmasi dan dapat terdengar saat siaran, termasuk ketika suara otomatis nonaktif. Coba sebelum siaran. Jika memakai beberapa Browser Source, hanya overlay kompatibel pertama yang terhubung yang menerima audio. Periksa meter audio dan pengaturan sumber di OBS.
+- **Bisukan** berlaku sementara untuk seluruh overlay sampai dipulihkan atau aplikasi dimulai ulang. Jeda dan sembunyikan juga menghentikan suara. Pesan tersaring tidak berbunyi. Saat chat ramai, KY-Poni melewati suara berlebih dan memberi prioritas pada Super Chat dan membership.
+- Di **Suara kustom**, pilih WAV, MP3 atau OGG hingga 5 MB dan 10 detik, lalu klik **Dengar** dan **Pakai**. Hanya gunakan audio yang boleh kamu siarkan. Menghapus berkas memengaruhi semua profil yang memakainya.
+- Klik **Simpan** di baris profil untuk menyimpan pengaturan audio dan tampilan ke profil. Saat mengekspor JSON, centang **Sertakan berkas suara kustom** untuk membawa suara yang dirujuk profil, maksimal 30 MB sebelum pengodean. Tanpa centang ini, impor ulang berkas yang sama di PC tujuan. Membatalkan impor memulihkan pengaturan dan membiarkan berkas yang ditambahkan di pustaka.
+
+## Tampilan lanjutan
+
+Di **Tema & Posisi → Tampilan lanjutan**, atur opasitas latar gelembung, jarak, kecepatan masuk, batas pesan, avatar, lencana dan bayangan teks. Nilai 0 pada batas pesan mengikuti pengaturan otomatis. Avatar dan lencana bergantung pada elemen yang disediakan tema. Pilih warna nama per peran atau tekan **Tema** untuk memulihkan warna bawaan.
 
 ## Kendali OBS dan filter
 

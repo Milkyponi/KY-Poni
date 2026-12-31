@@ -42,8 +42,9 @@ window.mountProfiles = function mountProfiles(studio) {
   backups.classList.add('settings-card');
   backups.innerHTML = `
     <h2 class="settings-card-title">Cadangan KY-Poni</h2>
-    <p class="settings-reset-desc">Cadangan JSON berisi setelan tampilan, semua profil dan filter chat. Data kanal dan berkas tema tidak disertakan.</p>
+    <p class="settings-reset-desc">Cadangan JSON berisi setelan audio, tampilan, semua profil dan filter chat. Data kanal dan berkas tema tidak disertakan.</p>
     <div class="profile-row">
+      <label><input type="checkbox" id="backup-sounds"> Sertakan berkas suara kustom</label>
       <button class="btn btn-secondary" id="backup-all">Ekspor semua</button>
       <button class="btn btn-secondary" id="backup-profile">Ekspor profil tersimpan</button>
       <button class="btn btn-secondary" id="backup-import">Impor JSON</button>
@@ -85,7 +86,7 @@ window.mountProfiles = function mountProfiles(studio) {
   }
 
   async function request(body) {
-    const options = { signal: AbortSignal.timeout(10000) };
+    const options = { signal: AbortSignal.timeout(body?.data || body?.includeSounds ? 60000 : 10000) };
     if (body) Object.assign(options, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
@@ -148,7 +149,8 @@ window.mountProfiles = function mountProfiles(studio) {
         render(await request());
         return;
       }
-      const result = await request({ action, name, data, expectedActive });
+      const result = await request({ action, name, data, expectedActive,
+        includeSounds: action.startsWith('export') && el('backup-sounds').checked === true });
       if (action === 'export' || action === 'exportProfile') {
         download(result.data);
         render(await request());
@@ -215,8 +217,8 @@ window.mountProfiles = function mountProfiles(studio) {
     const selected = file.files[0];
     file.value = '';
     if (!selected) return;
-    if (selected.size > 1024 * 1024) {
-      status.textContent = 'Ukuran JSON melebihi 1 MB.';
+    if (selected.size > 42 * 1024 * 1024) {
+      status.textContent = 'Ukuran JSON melebihi 42 MB.';
       return;
     }
     let data;
@@ -226,7 +228,7 @@ window.mountProfiles = function mountProfiles(studio) {
       status.textContent = 'Berkas JSON tidak dapat dibaca.';
       return;
     }
-    if (data?.version !== 1 || !['profile', 'backup'].includes(data.kind)) {
+    if (![1, 2].includes(data?.version) || !['profile', 'backup'].includes(data.kind)) {
       status.textContent = 'Format JSON tidak sesuai dengan cadangan KY-Poni.';
       return;
     }
