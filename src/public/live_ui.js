@@ -67,10 +67,15 @@
   panel.addEventListener('toggle', () => { if (panel.matches(':popover-open')) refresh(); });
   async function poll() {
     const open = panel.matches(':popover-open');
-    if (open || (!document.hidden && byId('tab-studio').classList.contains('active'))) await refresh();
+    if (!document.hidden && (open || byId('tab-studio').classList.contains('active'))) await refresh();
     setTimeout(poll, open ? 1000 : 4000);
   }
   poll();
+  window.kyDesktop?.onState?.(state => {
+    toggle(pause, state.paused, state.paused ? 'Lanjutkan' : 'Jeda');
+    toggle(mute, state.muted, state.muted ? 'Bunyikan' : 'Bisukan');
+    toggle(hide, state.hidden, state.hidden ? 'Tampilkan' : 'Sembunyikan');
+  });
 
   const lists = ['blockedWords', 'blockedUsers'];
   const numbers = ['duplicateSeconds', 'emojiLimit'];

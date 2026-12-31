@@ -65,7 +65,9 @@ const previewResolution = document.getElementById('preview-resolution');
  * diubah lewat env PORT. Nilainya stabil untuk satu instalasi, karena port aplikasi
  * tidak berubah selama masa pakai.
  */
-const STATIC_OVERLAY_URL = `${window.location.origin}/overlay`;
+// Keep theme scripts on a separate origin from the desktop bridge.
+const previewOrigin = window.kyDesktop ? window.location.origin.replace('127.0.0.1','localhost') : window.location.origin;
+const STATIC_OVERLAY_URL = `${previewOrigin}/overlay`;
 
 // Customization Controls
 const inputScale = document.getElementById('input-scale');
@@ -576,6 +578,14 @@ const TEST_TRANSITION_DEFAULT_LABEL = (btnTestTransition && btnTestTransition.te
   : 'Coba Transisi';
 
 let previewFrameReady = false;
+let previewSuspended = false;
+window.kyDesktop?.onVisibility?.(visible => {
+  if (previewSuspended === !visible) return;
+  previewSuspended = !visible;
+  previewFrameReady = false;
+  if (!visible) previewFrame.src = 'about:blank';
+  else if (lastPreviewUrl) previewFrame.src = lastPreviewUrl;
+});
 let lastPreviewUrl = '';
 let previewReadyHref = '';
 let previewReducedMotion = null;
@@ -678,7 +688,7 @@ function postToPreviewFrame(payload) {
     return false;
   }
   try {
-    previewFrame.contentWindow.postMessage(payload, window.location.origin);
+    previewFrame.contentWindow.postMessage(payload, previewOrigin);
     return true;
   } catch (e) {
     return false;
@@ -772,7 +782,7 @@ if (previewFrame && previewFrame.addEventListener) {
 
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('message', (event) => {
-    if (!event || event.origin !== window.location.origin) return;
+    if (!event || event.origin !== previewOrigin) return;
     if (!previewFrame || !previewFrame.contentWindow || event.source !== previewFrame.contentWindow) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
@@ -890,12 +900,13 @@ function updateOverlayParams() {
     nvar,
   });
 
-  const previewUrl = `${window.location.origin}/overlay?${params.toString()}`;
+  if (window.kyDesktop) params.set('studio','desktop');
+  const previewUrl = `${previewOrigin}/overlay?${params.toString()}`;
 
   // URL yang disalin ke OBS SELALU statis. Preferensi sudah tinggal di config server,
   // jadi pengguna tidak perlu lagi memperbarui URL setiap kali mengganti tema.
   obsUrlInput.value = STATIC_OVERLAY_URL;
-  if (onPreviewUrlUpdated(previewUrl, trans) || previewFrame.src !== previewUrl) {
+  if ((onPreviewUrlUpdated(previewUrl, trans) || previewFrame.src !== previewUrl) && !previewSuspended) {
     previewFrame.src = previewUrl;
   }
 
@@ -926,6 +937,7 @@ function updateOverlayParams() {
  */
 function scheduleSave() {
   if (isBootstrapping) return;
+  markEditing(true);
   profileTools?.pending();
   showSaveState('Menunggu simpan…');
   if (saveConfigTimeout) clearTimeout(saveConfigTimeout);
@@ -981,6 +993,39 @@ if (ytTargetInput) {
 let lastKnownConfig = null;
 let saveQueue = Promise.resolve(true);
 let profileTools;
+let editing = false;
+function markEditing(pending) {
+  if (editing === pending) return;
+  editing = pending;
+  window.kyDesktop?.invoke('editing',{pending}).catch(console.warn);
+}
+
+let profilePending = false;
+let syncingProfile = false;
+async function syncDesktopProfile() {
+  if (!profileTools || syncingProfile) return;
+  syncingProfile = true;
+  try {
+    while (profilePending) {
+      profilePending = false;
+      await saveQueue;
+      const response = await fetch('/api/profiles', {signal:AbortSignal.timeout(5000)});
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (editing || profilePending) continue;
+      await applyProfile(result.config, 'activate');
+      profileTools.refresh();
+    }
+  } catch {
+    showSaveState('Gagal memuat profil. Buka ulang Studio.');
+  } finally {
+    syncingProfile = false;
+  }
+}
+window.kyDesktop?.onProfile?.(() => {
+  profilePending = true;
+  syncDesktopProfile();
+});
 let undoPatch;
 const personalization = {};
 window.savePersonalization = (key, value) => {
@@ -1099,6 +1144,7 @@ async function saveUserConfig() {
 
   // Ambil nilai saat pengguna mengubah kontrol, tetapi hitung selisih setelah
   // respons sebelumnya. Menggeser 100 -> 120 -> 100 pun harus tersimpan berurutan.
+  markEditing(true);
   const revision = ++saveRevision;
   showSaveState('Menyimpan…');
   saveQueue = saveQueue.then(() => persistChanges(current)).catch(error => {
@@ -1108,7 +1154,7 @@ async function saveUserConfig() {
   const ok = await saveQueue;
   if (revision === saveRevision && !saveConfigTimeout) {
     showSaveState(ok ? 'Tersimpan' : 'Gagal simpan', !ok);
-    if (ok) profileTools?.refresh();
+    if (ok) { markEditing(false); profileTools?.refresh(); }
   }
   return ok;
 }
@@ -2520,6 +2566,7 @@ function setupUpdaterWS() {
         undo: undoStudioEdit,
       });
       profileTools?.refresh();
+      if (profilePending) syncDesktopProfile();
       document.querySelectorAll('.tab-content').forEach(panel => { panel.inert = false; });
     } else {
       throw new Error('Setelan belum terbaca.');

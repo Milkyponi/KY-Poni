@@ -1,0 +1,102 @@
+/* Studio charcoal/magenta, ENERGY 1 / RHYTHM 2 / MOTION 1.
+   Keep monitoring next to live actions, with longer forms outside the preview. */
+#obs-strip:not([hidden]), .integration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#obs-strip {
+  flex: none;
+  padding: 6px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  font-size: 12px;
+}
+#obs-auto {
+  color: var(--text-sec);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#obs-status[data-online=true] { color: var(--green-text); }
+#obs-status[data-warning=true], #obs-warnings, #obs-rule-errors,
+#obs-lock[aria-pressed=true], #obs-error, .obs-local { color: var(--amber); }
+#obs-monitor, #obs-toast, #integration {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font: 13px/1.55 var(--font-main);
+  overflow-wrap: anywhere;
+}
+#obs-monitor {
+  inset: auto 20px 148px auto;
+  padding: 18px;
+  width: min(400px, 90vw);
+  max-height: 68vh;
+}
+#obs-monitor h2 { font-size: 16px; }
+#obs-monitor dl { display: grid; grid-template-columns: 1fr 2fr; gap: 6px 14px; margin: 12px 0; }
+#obs-monitor dt, #integration p, #obs-summary { color: var(--text-sec); }
+#obs-monitor button { margin-top: 14px; }
+#obs-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, 92vw);
+  padding: 10px 16px;
+  z-index: 400;
+  pointer-events: none;
+}
+#integration { margin-bottom: 20px; border-color: var(--border-subtle); }
+#integration details + details, .obs-key + .obs-key, .obs-rule + .obs-rule {
+  border-top: 1px solid var(--border-subtle);
+}
+#integration summary {
+  padding: 13px 20px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+#integration summary:hover { background: var(--bg-hover); }
+#integration summary::marker { color: var(--accent-text); }
+#obs-summary { margin-left: 10px; font-size: 12px; font-weight: 500; }
+.integration-body { display: grid; gap: 12px; padding: 4px 20px 20px; }
+#integration :is(input:not([type=checkbox]), select) {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: inherit;
+  padding: 8px;
+  font: inherit;
+  border-radius: var(--radius-xs);
+}
+#integration input[type=checkbox] { accent-color: var(--accent); vertical-align: middle; margin-right: 4px; }
+#integration label { min-width: 0; cursor: pointer; }
+#integration .integration-body > label:has(select) { max-width: 360px; }
+.integration-fields, .obs-rule, .obs-key {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, .6fr) minmax(0, 1fr);
+}
+.obs-rule {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto auto;
+  padding: 10px 0;
+}
+.obs-key { grid-template-columns: minmax(0, 1fr) minmax(190px, .6fr) 110px; padding: 6px 0; }
+#integration :focus-visible, #obs-strip :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+#obs-history { list-style: none; padding: 0 20px 16px; line-height: 2; max-height: 300px; overflow: auto; }
+#integration p:empty, #integration [hidden], #obs-strip [hidden] { display: none; }
+#integration #obs-error, #integration #obs-rule-errors { color: var(--amber); }
+body.obs-locked :is(.controls-panel, .settings-grid, .catalog-page, #integration) { opacity: .55; }
+@media (max-width: 760px) {
+  .integration-fields, .obs-rule, .obs-key { grid-template-columns: 1fr; }
+  #integration :is(button, label) { min-height: 44px; }
+}

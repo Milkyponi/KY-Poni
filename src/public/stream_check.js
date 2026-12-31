@@ -58,6 +58,16 @@ window.streamCheck = (() => {
       'Overlay eksternal: ' + el('check-overlays').textContent,
       'Pengaturan: ' + el('save-status').textContent,
     ];
+    const native = window.kyIntegrationState;
+    if (native) {
+      const {obs,desktop,settings,suspended} = native;
+      const flag = value => value == null ? '?' : value ? 'ya' : 'tidak';
+      report.push('OBS: ' + (obs.connected ? 'terhubung' : 'terputus'),
+        'Siaran: ' + flag(obs.streaming) + ' · Rekaman: ' + flag(obs.recording),
+        'Sumber terlihat: ' + flag(obs.visible) + ' · Dibisukan: ' + flag(obs.muted),
+        'Sinkronisasi scene: ' + (suspended ? 'dijeda' : flag(settings.sceneSync)),
+        'Pintasan global gagal: ' + desktop.failed.length);
+    }
     try {
       await navigator.clipboard.writeText(report.join('\n'));
       result.textContent = 'Diagnostik disalin.';

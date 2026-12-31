@@ -45,6 +45,8 @@
   // Mode preview = iframe di dashboard. Di mode ini parameter URL menang, supaya
   // slider terasa instan tanpa menunggu simpan ke disk.
   var isPreview = urlParams.get('preview') === '1';
+  var parentOrigin = urlParams.get('studio') === 'desktop'
+    ? window.location.origin.replace('localhost','127.0.0.1') : window.location.origin;
 
   var player = !isPreview && window.KYSounds ? window.KYSounds.create() : null;
   var audioConfig = null;
@@ -121,7 +123,7 @@
     if (!isEmbeddedPreviewContext()) return;
     try {
       if (typeof window.parent.postMessage === 'function') {
-        window.parent.postMessage(payload, window.location.origin);
+        window.parent.postMessage(payload, parentOrigin);
       }
     } catch (e) {
       // Abaikan bila parent sudah menutup atau tidak dapat dijangkau.
@@ -196,7 +198,7 @@
 
     window.addEventListener('message', function (event) {
       if (!isEmbeddedPreviewContext()) return;
-      if (!event || event.origin !== window.location.origin) return;
+      if (!event || event.origin !== parentOrigin) return;
       if (event.source !== window.parent) return;
 
       var msg = event.data;

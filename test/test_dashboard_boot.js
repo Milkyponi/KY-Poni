@@ -159,7 +159,7 @@ check('Saved-but-unlisted font is preserved as an option', () => {
 check('URL OBS yang disalin bersifat statis (tanpa query string)', () => {
   assert.ok(/STATIC_OVERLAY_URL\s*=/.test(source), 'STATIC_OVERLAY_URL harus dideklarasikan');
   assert.ok(
-    /const\s+STATIC_OVERLAY_URL\s*=\s*`\$\{window\.location\.origin\}\/overlay`/.test(source),
+    /const\s+STATIC_OVERLAY_URL\s*=\s*`\$\{previewOrigin\}\/overlay`/.test(source),
     'URL statis harus origin + /overlay, tanpa parameter'
   );
 });

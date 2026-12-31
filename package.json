@@ -1,6 +1,6 @@
 {
   "name": "ky-poni",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Game-aesthetic livestream chat overlay for OBS Studio",
   "main": "src/electron_main.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "build:linux": "electron-builder --linux AppImage",
     "build:win": "electron-builder --win portable",
     "build:all": "electron-builder --linux AppImage --win portable",
-    "test": "node test/test_server.js && node test/test_anti_rto.js && node test/test_connectivity.js && node test/test_autoconnect.js && node test/test_persistence.js && node test/test_dashboard_boot.js && node test/test_dashboard_profile_ui.js && node test/test_windows_compat.js && node test/test_security_hardening.js && node test/test_security_regression.js && node test/test_overlay_settings.js && node test/test_config_broadcast.js && node test/test_transitions.js && node test/test_overlay_layout.js && node test/test_font_presets_and_themes.js && node test/test_v143_adjustments.js && node test/test_p3r_name_variant.js && node test/test_reconnect_regression.js && node test/test_transition_preview.js && node test/test_wayland.js && node test/test_stream_check.js && node test/test_stream_panel.js && node test/test_theme_memory.js && node test/test_profiles.js && node test/test_profiles_ui.js && node test/test_live.js && node test/test_membership.js && node test/test_audio_routing.js && node test/test_appearance.js && node test/test_sounds.js && node test/test_personalization.js",
+    "test": "node test/test_server.js && node test/test_anti_rto.js && node test/test_connectivity.js && node test/test_autoconnect.js && node test/test_persistence.js && node test/test_dashboard_boot.js && node test/test_dashboard_profile_ui.js && node test/test_windows_compat.js && node test/test_security_hardening.js && node test/test_security_regression.js && node test/test_overlay_settings.js && node test/test_config_broadcast.js && node test/test_transitions.js && node test/test_overlay_layout.js && node test/test_font_presets_and_themes.js && node test/test_v143_adjustments.js && node test/test_p3r_name_variant.js && node test/test_reconnect_regression.js && node test/test_transition_preview.js && node test/test_wayland.js && node test/test_stream_check.js && node test/test_stream_panel.js && node test/test_theme_memory.js && node test/test_profiles.js && node test/test_profiles_ui.js && node test/test_live.js && node test/test_membership.js && node test/test_audio_routing.js && node test/test_appearance.js && node test/test_sounds.js && node test/test_personalization.js && node test/test_obs.js && node test/test_desktop.js && node test/test_integration.js && node test/test_integration_ui.js",
     "test:p3r-variant": "node test/test_p3r_name_variant.js",
     "test:reconnect": "node test/test_reconnect_regression.js",
     "test:transition-preview": "node test/test_transition_preview.js",

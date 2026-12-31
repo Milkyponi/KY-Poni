@@ -9,6 +9,11 @@ if (process.platform === 'linux' && process.argv.includes('--ky-probe-x11')) {
   app.whenReady().then(() => app.exit(0));
   return;
 }
+if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY &&
+    !process.argv.includes('--ozone-platform=x11')) {
+  const features = app.commandLine.getSwitchValue('enable-features');
+  app.commandLine.appendSwitch('enable-features', [features, 'GlobalShortcutsPortal'].filter(Boolean).join(','));
+}
 const path = require('path');
 const http = require('http');
 const { server, youtubeIngest, themeManager, PORT, scheduleAutoConnect } = require('./server');
@@ -90,7 +95,7 @@ async function startLocalServer() {
   });
 }
 
-function createHiddenWindow() {
+function createHiddenWindow(privileged = true) {
   return new BrowserWindow({
     width: 1320,
     height: 880,
@@ -101,6 +106,8 @@ function createHiddenWindow() {
     backgroundColor: '#0A090D',
     autoHideMenuBar: true,
     webPreferences: {
+      ...(privileged && { preload: path.join(__dirname, 'preload.js') }),
+      sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -116,33 +123,40 @@ async function createWindow() {
 
   const ownsServer = await startLocalServer();
 
-  // Hanya instance yang benar-benar memiliki server lokal yang menjalankan auto-connect.
-  // Ini yang membuat "buka aplikasi langsung tersambung" bekerja tanpa menduplikasi klien.
-  if (ownsServer) {
-    scheduleAutoConnect({ delay: 1500 });
+  // A Wayland probe may have created a preloaded about:blank. Replace it
+  // before loading another process's Studio, keeping one live window throughout.
+  if (!ownsServer && mainWindow) {
+    const probe = mainWindow;
+    mainWindow = createHiddenWindow(false);
+    probe.destroy();
   }
-
-  if (mainWindow) {
-    // The native GPU check already used the first ready-to-show event.
-    mainWindow.webContents.once('did-finish-load', () => mainWindow.show());
-  } else {
-    mainWindow = createHiddenWindow();
-    mainWindow.once('ready-to-show', () => mainWindow.show());
-  }
-
-  // Open external web links in user's default browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      shell.openExternal(url);
-      return { action: 'deny' };
-    }
-    return { action: 'allow' };
+  if (!mainWindow) mainWindow = createHiddenWindow(ownsServer);
+  const win = mainWindow;
+  const studioURL = `http://127.0.0.1:${PORT}/`;
+  const guard = event => {
+    if (event.url !== studioURL) event.preventDefault();
+  };
+  win.webContents.on('will-navigate', guard);
+  win.webContents.on('will-redirect', guard);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(console.warn);
+    return { action: 'deny' };
   });
 
-  mainWindow.loadURL(`http://localhost:${PORT}/`);
-
-  mainWindow.on('closed', () => {
+  const controller = ownsServer
+    ? require('./integration').attach(win, require('./server'), require('./desktop'))
+    : null;
+  if (ownsServer && !controller.waitForStream()) {
+    scheduleAutoConnect({ delay: 1500 });
+  }
+  if (!ownsServer) win.webContents.once('did-finish-load', () => win.show());
+  win.on('closed', () => {
+    controller?.close();
     mainWindow = null;
+  });
+  win.loadURL(studioURL).catch(err => {
+    console.error('[KY-Poni Desktop] Studio load failed:', err.message);
+    if (!win.isDestroyed()) win.show();
   });
 }
 
@@ -150,6 +164,7 @@ async function createWindow() {
 app.on('second-instance', () => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
     mainWindow.focus();
   }
 });

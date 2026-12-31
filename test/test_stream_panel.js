@@ -25,7 +25,9 @@ async function test() {
   assert.equal(node('connection-notice').textContent, '');
   assert.match(node('check-overlays').textContent, /2/);
   assert.match(node('check-last').textContent, /\d\d[:.]\d\d/);
+  window.kyIntegrationState = {obs:{connected:true,scene:'RAHASIA'},desktop:{failed:['hide']},settings:{sceneSync:true}};
   await node('copy-diagnostics').click();
+  assert.match(report,/OBS: terhubung/);
   assert.ok(report.includes('1.6.0') && !report.includes('RAHASIA'));
   console.log('[PASS] Checks show stream activity and copy only non-identifying diagnostics');
   check.update({ status: 'reconnecting' });

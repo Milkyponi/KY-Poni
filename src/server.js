@@ -6,6 +6,7 @@
 const http = require('http');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const changes = new (require('node:events').EventEmitter)();
 const { YouTubeChatIngest } = require('./youtube_ingest');
 const { ThemeManager } = require('./theme_manager');
 const { LiveSession } = require('./live_session');
@@ -115,6 +116,7 @@ wss.on('connection', (ws) => {
 
 // Broadcast Helper
 function broadcast(payload) {
+  if (['LIVE_STATE', 'CONFIG_UPDATED', 'SYSTEM_STATUS'].includes(payload.type)) changes.emit('update', payload.type);
   // Reload only after a configuration write. Never read disk on the chat path.
   if (payload.type === 'CONFIG_UPDATED') live.updateFilters(configManager.getConfig().filters);
   // Elect one audio-capable Browser Source. The next connected source
@@ -234,6 +236,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  changes, live,
   server,
   wss,
   youtubeIngest,

@@ -49,6 +49,22 @@ Pembaruan versi baru bisa diunduh dan dipasang langsung dari tab Pengaturan di d
 
 URL overlay bersifat statis. Setelah terpasang sekali di OBS, kamu tidak perlu mengganti URL saat berganti tema atau mengubah tampilan. Perubahan kosmetik (skala, ukuran teks, font, warna, transisi, Auto-Hide) diterapkan langsung tanpa memuat ulang source, sedangkan perubahan tema, arah aliran, atau sudut layar menyegarkan overlay secara otomatis. URL lama yang masih memakai query string (seperti `/overlay?theme=persona5`) tetap bekerja dan mengikuti konfigurasi aktif dari aplikasi.
 
+## Integrasi OBS di aplikasi desktop
+
+URL overlay yang sudah terpasang tetap berlaku. Untuk menghubungkan Studio ke OBS, aktifkan server WebSocket v5 di OBS, lalu buka **Pengaturan → Koneksi OBS Studio** di KY-Poni. Masukkan host, port (bawaan 4455) dan sandi. Uji koneksi lalu hubungkan. Penyimpanan sandi bersifat opsional dan memerlukan enkripsi sistem. Pengaturan desktop dan sandi tidak masuk ke ekspor profil.
+
+**Tambahkan ke OBS** memasang Browser Source 1000 × 1000 pada scene dan posisi pilihanmu. Studio memakai kembali sumber dengan URL yang sama. Perbaikan URL atau ukuran perlu konfirmasi dan bisa memengaruhi semua scene yang menggunakan sumber itu. Pemasangan otomatis hanya untuk OBS di PC yang sama. Status sumber memeriksa item langsung dalam scene Program. Periksa grup dan scene bersarang secara manual. Untuk pemantauan lewat IP LAN, gunakan jaringan tepercaya karena sambungan WebSocket ini tidak memakai TLS.
+
+Di **Profil per scene**, pasangkan scene Program dengan profil siaran dan pilih profil untuk scene lain. Misalnya, sembunyikan chat dan bisukan audio selama BRB. Saat kembali, Studio memulihkan keadaan sebelumnya. Simpan perubahan profil lebih dulu agar perpindahan otomatis bisa berjalan. Gunakan **Jeda otomatisasi** untuk sementara mengambil alih kendali.
+
+**Otomatisasi siaran** dapat menyambungkan kanal YouTube yang sudah dikonfirmasi saat OBS mulai siaran, lalu membersihkan overlay atau memutus chat saat siaran berakhir. Aktifkan opsi yang dibutuhkan. Studio menunggu perubahan status siaran setelah terhubung dan mengabaikan gangguan koneksi. KY-Poni tidak memulai atau menghentikan siaran OBS.
+
+## Pintasan dan tray
+
+Atur delapan pintasan untuk menyembunyikan overlay, menjeda chat, membisukan audio, membersihkan chat, membuka atau menyembunyikan Studio dan memilih tiga profil pertama. Jika sistem menolak pintasan global, gunakan pintasan lokal saat Studio aktif.
+
+Di **Jendela dan tray**, pilih perilaku saat menutup atau meminimalkan Studio, mulai saat login, posisi jendela dan konfirmasi keluar saat siaran. Preview berhenti saat jendela disembunyikan. Overlay OBS tetap berjalan. Dukungan tray dan pintasan global bergantung pada lingkungan desktop.
+
 ## Profil siaran
 
 Studio memakai tampilan sebelumnya sebagai profil **Utama**. Atur tampilan lalu pilih **Baru** untuk membuat profil. Gunakan pemilih profil untuk berganti tanpa mengubah kanal atau URL OBS. Studio tetap menyimpan perubahan tampilan secara otomatis. Klik **Simpan** di samping nama profil untuk memperbarui profil tersebut.

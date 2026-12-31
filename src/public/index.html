@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/live.css">
   <link rel="stylesheet" href="/appearance.css">
   <link rel="stylesheet" href="/audio.css">
+  <link rel="stylesheet" href="/integration.css">
 </head>
 <body>
 
@@ -19,7 +20,7 @@
     <div class="brand-wrapper">
       <img src="/assets/logo.svg" alt="KY-Poni" class="brand-logo">
       <div class="brand-title">KY-Poni</div>
-      <span id="header-version-badge" class="header-version-badge">v1.8.0</span>
+      <span id="header-version-badge" class="header-version-badge">v1.9.0</span>
       <div class="save-feedback">
         <span id="save-status" role="status" aria-live="polite">Memuat…</span>
         <button type="button" id="retry-save" hidden>Coba lagi</button>
@@ -478,11 +479,23 @@
           <div class="preview-canvas-shell">
             <div id="preview-wrapper" class="preview-canvas-wrapper bg-game">
               <div id="preview-anchor-badge" class="preview-anchor-badge">Kiri Bawah</div>
-              <iframe id="preview-frame" class="preview-iframe" title="Preview chat Studio" src="/overlay?preview=1&theme=persona5&layout=vertical"></iframe>
+              <iframe id="preview-frame" class="preview-iframe" title="Preview chat Studio"></iframe>
             </div>
           </div>
         </div>
 
+        <div id="obs-strip" hidden>
+          <button class="btn-sim" id="obs-status" popovertarget="obs-monitor"></button>
+          <span id="obs-auto"></span>
+          <button class="btn-sim" id="obs-add">Tambahkan ke OBS</button>
+          <button class="btn-sim" id="obs-lock"></button>
+          <section id="obs-monitor" popover aria-label="Status OBS">
+            <h2>Status OBS</h2>
+            <dl id="obs-readings"></dl>
+            <p id="obs-warnings"></p>
+            <button class="btn btn-secondary" id="obs-configure">Pengaturan OBS</button>
+          </section>
+        </div>
         <div id="live-bar" role="group" aria-label="Kontrol overlay OBS">
           <span class="sim-prefix">OBS</span>
           <button id="live-pause" class="btn-sim" disabled aria-pressed="false" title="Lewati pesan baru selama jeda">
@@ -570,6 +583,100 @@
         <p class="settings-section-subtitle">Kelola koneksi, pembaruan, filter chat, cadangan, dan tampilan Studio.</p>
       </div>
 
+      <section id="integration" hidden aria-label="Integrasi OBS dan desktop">
+        <details id="obs-connection">
+          <summary>Koneksi OBS Studio <span id="obs-summary"></span></summary>
+          <div class="integration-body">
+            <p>Di OBS, buka Tools → WebSocket Server Settings. Aktifkan server dan lihat sandi di Show Connect Info.</p>
+            <div class="integration-fields">
+              <label>Host lokal atau IP LAN<input id="obs-host" required spellcheck="false"></label>
+              <label>Port<input id="obs-port" type="number" required min="1" max="65535"></label>
+              <label>Sandi OBS<input type="password" id="obs-password" autocomplete="off"></label>
+            </div>
+            <label><input type="checkbox" id="obs-remember"> Simpan sandi terenkripsi di perangkat ini</label>
+            <p id="obs-security"></p>
+            <div class="integration-actions">
+              <button class="btn btn-primary" id="obs-connect">Hubungkan</button>
+              <button class="btn btn-secondary" id="obs-test">Uji koneksi</button>
+              <button class="btn btn-secondary" id="obs-disconnect">Putuskan</button>
+              <button class="btn btn-secondary" id="obs-forget">Hapus sandi tersimpan</button>
+            </div>
+            <label><input type="checkbox" data-pref="autoConnect"> Hubungkan OBS saat KY-Poni dibuka</label>
+            <label><input type="checkbox" data-pref="reconnect"> Sambungkan kembali jika koneksi terputus</label>
+            <p id="obs-error" role="alert"></p>
+          </div>
+        </details>
+        <details id="obs-setup">
+          <summary>Browser Source OBS</summary>
+          <div class="integration-body">
+            <p id="obs-setup-hint">Hubungkan OBS untuk memilih scene tujuan.</p>
+            <div class="integration-fields">
+              <label>Scene tujuan<select id="obs-scene"></select></label>
+              <label>Nama sumber<input id="obs-name" value="KY-Poni" required></label>
+              <label>Posisi<select id="obs-position">
+                <option value="bottom-left">Kiri bawah</option><option value="bottom-right">Kanan bawah</option>
+                <option value="top-left">Kiri atas</option><option value="top-right">Kanan atas</option>
+                <option value="center">Tengah</option>
+              </select></label>
+            </div>
+            <div class="integration-actions">
+              <button class="btn btn-primary" id="obs-create">Tambahkan ke OBS</button>
+              <button class="btn btn-secondary" id="obs-repair">Perbaiki sumber</button>
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary>Profil per scene</summary>
+          <div class="integration-body">
+            <label><input type="checkbox" data-pref="sceneSync"> Ikuti scene Program OBS</label>
+            <label>Profil untuk scene tanpa aturan <select id="obs-fallback" data-pref="fallback"></select></label>
+            <div id="obs-mappings"></div>
+            <p id="obs-rule-errors"></p>
+            <div class="integration-actions">
+              <button class="btn btn-secondary" id="obs-new-rule">Tambah aturan</button>
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary>Otomatisasi siaran</summary>
+          <div class="integration-body">
+            <label>Profil saat mulai siaran <select id="obs-start" data-pref="startProfile"></select></label>
+            <label><input type="checkbox" data-pref="startChat"> Hubungkan chat saat siaran dimulai</label>
+            <label><input type="checkbox" data-pref="stopChat"> Putuskan chat saat siaran selesai</label>
+            <label><input type="checkbox" data-pref="clearOnStop"> Bersihkan overlay saat siaran selesai</label>
+            <label><input type="checkbox" data-pref="standbyOnClose"> Putuskan chat saat OBS ditutup</label>
+            <div class="integration-actions">
+              <button class="btn btn-secondary" id="obs-suspend"></button>
+              <span>Termasuk sinkronisasi profil per scene.</span>
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary>Pintasan keyboard</summary>
+          <div class="integration-body">
+            <label><input type="checkbox" data-pref="hotkeysEnabled"> Aktifkan pintasan</label>
+            <p>Klik tombol pintasan, lalu tekan Ctrl, Alt atau Super bersama huruf, angka atau spasi. F1–F24 juga bisa dipakai sendiri. Esc untuk batal, Delete untuk menghapus. Pintasan lokal hanya bekerja saat Studio fokus.</p>
+            <div id="obs-keys"></div>
+          </div>
+        </details>
+        <details>
+          <summary>Jendela dan tray</summary>
+          <div class="integration-body">
+            <p id="obs-tray"></p>
+            <label><input type="checkbox" data-pref="minimizeToTray"> Sembunyikan ke tray saat diminimalkan</label>
+            <label><input type="checkbox" data-pref="closeToTray"> Sembunyikan ke tray saat jendela ditutup</label>
+            <label><input type="checkbox" data-pref="startMinimized"> Mulai dengan jendela diminimalkan</label>
+            <label><input type="checkbox" data-pref="login"> Jalankan saat masuk ke sistem</label>
+            <label><input type="checkbox" data-pref="rememberBounds"> Ingat ukuran dan posisi jendela</label>
+            <label><input type="checkbox" data-pref="alwaysOnTop"> Selalu tampil di atas jendela lain</label>
+            <label><input type="checkbox" data-pref="confirmExit"> Minta konfirmasi sebelum keluar</label>
+          </div>
+        </details>
+        <details>
+          <summary>Riwayat integrasi</summary>
+          <ol id="obs-history"></ol>
+        </details>
+      </section>
       <div class="settings-grid">
 
         <!-- Card 1: Server Lokal & WebSocket -->
@@ -635,7 +742,7 @@
           <div class="settings-list">
             <div class="settings-list-item">
               <span class="settings-item-label">Versi Terpasang</span>
-              <span id="settings-current-ver" class="settings-item-value mono">v1.8.0</span>
+              <span id="settings-current-ver" class="settings-item-value mono">v1.9.0</span>
             </div>
             <div class="settings-list-item">
               <span class="settings-item-label">Kanal Distribusi</span>
@@ -801,7 +908,7 @@
             <h2 id="modal-update-title" class="modal-title">Pembaruan Tersedia</h2>
             <div class="modal-version-meta">
               <span id="modal-update-version" class="modal-version-pill">KY-Poni</span>
-              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.8.0</span></span>
+              <span class="modal-current-ver">Terpasang: <span id="modal-current-version">v1.9.0</span></span>
             </div>
           </div>
         </div>
@@ -859,5 +966,7 @@
   <script src="/sounds.js"></script>
   <script src="/audio_ui.js"></script>
   <script src="/dashboard.js"></script>
+  <div id="obs-toast" role="status" hidden></div>
+  <script src="/integration_ui.js"></script>
 </body>
 </html>
