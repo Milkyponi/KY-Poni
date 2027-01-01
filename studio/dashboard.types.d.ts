@@ -95,7 +95,13 @@ interface Window {
   savePersonalization(key: 'audio' | 'appearance', value: unknown): void;
   flushPersonalization(): Promise<boolean>;
   KYAudioUI?: { set(value: unknown): void; forget(id: string): void };
-  KYLook?: { set(value: unknown): void };
+  KYLook?: { set(value?: unknown): void; read(): StudioAppearance };
+  KYAppearance: {
+    normalize(value?: unknown, base?: Partial<StudioAppearance>): StudioAppearance;
+    set(value: unknown): void;
+    apply(entry: HTMLElement, role: string): void;
+    read(): StudioAppearance;
+  };
   streamCheck?: {
     saved(text: string): void;
     update(data: StudioStatus): void;
@@ -109,5 +115,32 @@ interface Window {
     flush(): Promise<boolean>;
     apply(config: StudioConfig, action: string): Promise<void>;
     undo(): Promise<void>;
-  }): StudioProfiles;
+  }): StudioProfiles | undefined;
 }
+
+interface StudioAppearance {
+  opacity: number;
+  spacing: number;
+  speed: number;
+  maxMessages: number;
+  avatar: boolean;
+  badges: boolean;
+  shadow: boolean;
+  colors: Record<string, string>;
+}
+
+interface StudioAudio {
+  enabled: boolean;
+  volume: number;
+  cooldown: number;
+  events: Record<string, { enabled: boolean; volume: number; sound: string }>;
+}
+
+declare const KYDefaults: { audio(value?: unknown): StudioAudio };
+declare const KYSounds: {
+  create(): {
+    stop(): void;
+    forget(id: string): void;
+    preview(role: string, theme: string, audio: StudioAudio): Promise<boolean>;
+  };
+};

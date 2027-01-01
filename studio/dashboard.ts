@@ -2481,7 +2481,7 @@ async function startInAppUpdate() {
 async function installAndRestart(filePath: string) {
   const btnContainer = document.getElementById('update-modal-buttons');
   const progressStatus = document.getElementById('update-progress-status');
-  
+
   if (btnContainer) btnContainer.style.display = 'none';
   if (progressStatus) progressStatus.textContent = 'Memasang pembaruan & memuat ulang aplikasi...';
 

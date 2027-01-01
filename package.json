@@ -23,13 +23,15 @@
   "author": "Milky Brain (Fonzy)",
   "license": "MIT",
   "devDependencies": {
-    "music-metadata": "^13.11.0",
-    "ws": "^8.22.1",
-    "youtube-chat": "^2.2.0",
-    "electron": "^44.9.3",
+    "@fontsource-variable/jetbrains-mono": "^6.0.3",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/cli": "^2.13.0",
+    "electron": "^44.9.3",
+    "music-metadata": "^13.11.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "ws": "^8.22.1",
+    "youtube-chat": "^2.2.0"
   }
 }

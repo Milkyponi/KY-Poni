@@ -4,7 +4,7 @@ const { WebSocketServer } = require('ws');
 const { ObsClient } = require('../src/obs');
 
 const overlayUrl = 'http://127.0.0.1:3000/overlay';
-async function fixture(t) {
+async function fixture(t, authenticate = true) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(server, 'listening');
   const client = new ObsClient({ overlayUrl });
@@ -17,11 +17,11 @@ async function fixture(t) {
   const obs = { client, options, program: 'A', scenes: { A: [], B: [] }, sources: {}, writes: [] };
   server.on('connection', socket => {
     const send = (op, d) => socket.send(JSON.stringify({ op, d }));
-    send(0, { rpcVersion: 1, authentication: { salt: 'salt', challenge: 'challenge' } });
+    send(0, { rpcVersion: 1, authentication: authenticate ? { salt: 'salt', challenge: 'challenge' } : undefined });
     socket.on('message', raw => {
       const { op, d } = JSON.parse(raw);
       if (op === 1) {
-        if (d.authentication !== 'e8+6Scly80/OsQGEYK6+RY6JrukPbvA3qve+QIjpdno=') return socket.close(4009, 'private');
+        if (authenticate && d.authentication !== 'e8+6Scly80/OsQGEYK6+RY6JrukPbvA3qve+QIjpdno=') return socket.close(4009, 'private');
         obs.drop = () => socket.terminate();
         obs.event = eventType => send(5, { eventType, eventData: {} });
         return send(2, { negotiatedRpcVersion: 1 });
