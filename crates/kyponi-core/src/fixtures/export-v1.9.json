@@ -1,0 +1,232 @@
+{
+  "kind": "backup",
+  "version": 2,
+  "config": {
+    "theme": "cyberpunk2077",
+    "appearance": {
+      "opacity": 75,
+      "avatar": true,
+      "badges": true,
+      "spacing": 25,
+      "speed": 100,
+      "maxMessages": 0,
+      "shadow": false,
+      "colors": {
+        "owner": "",
+        "mod": "",
+        "member": "",
+        "chat": "",
+        "superchat": ""
+      }
+    },
+    "audio": {
+      "enabled": false,
+      "volume": 40,
+      "cooldown": 1000,
+      "events": {
+        "owner": {
+          "enabled": true,
+          "volume": 50,
+          "sound": "theme"
+        },
+        "mod": {
+          "enabled": false,
+          "volume": 50,
+          "sound": "theme"
+        },
+        "member": {
+          "enabled": true,
+          "volume": 50,
+          "sound": "theme"
+        },
+        "chat": {
+          "enabled": true,
+          "volume": 50,
+          "sound": "theme"
+        },
+        "superchat": {
+          "enabled": true,
+          "volume": 50,
+          "sound": "theme"
+        },
+        "membership": {
+          "enabled": true,
+          "volume": 50,
+          "sound": "theme"
+        }
+      }
+    },
+    "layout": "vertical",
+    "pos": "bottom-left",
+    "scale": 144,
+    "fade": 8,
+    "keep": 1,
+    "transition": "pop",
+    "fontFamily": "OptimaNova",
+    "fontSize": 18,
+    "textColor": "#FFFFFF",
+    "nameVariant": "cyan",
+    "rememberThemePreferences": true,
+    "themePreferences": {
+      "undertale": {
+        "fontSize": 16,
+        "nameVariant": "white"
+      }
+    },
+    "filters": {
+      "blockedWords": [
+        "sampel"
+      ],
+      "blockedUsers": [],
+      "duplicateSeconds": 0,
+      "blockLinks": false,
+      "emojiLimit": 3,
+      "exemptOwner": true,
+      "exemptModerator": true,
+      "exemptMember": false
+    }
+  },
+  "profiles": {
+    "active": "Kedua 🌙",
+    "items": [
+      {
+        "name": "Utama",
+        "look": {
+          "theme": "persona5",
+          "appearance": {
+            "opacity": 100,
+            "avatar": true,
+            "badges": true,
+            "spacing": 0,
+            "speed": 100,
+            "maxMessages": 0,
+            "shadow": false,
+            "colors": {
+              "owner": "",
+              "mod": "",
+              "member": "",
+              "chat": "",
+              "superchat": ""
+            }
+          },
+          "audio": {
+            "enabled": false,
+            "volume": 40,
+            "cooldown": 1000,
+            "events": {
+              "owner": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "mod": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "member": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "chat": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "superchat": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "membership": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              }
+            }
+          },
+          "layout": "vertical",
+          "pos": "bottom-left",
+          "scale": 100,
+          "fade": 8,
+          "keep": 1,
+          "transition": "pop",
+          "fontFamily": "OptimaNova",
+          "fontSize": 16,
+          "textColor": "#FFFFFF",
+          "nameVariant": "cyan"
+        }
+      },
+      {
+        "name": "Kedua 🌙",
+        "look": {
+          "theme": "cyberpunk2077",
+          "appearance": {
+            "opacity": 75,
+            "avatar": true,
+            "badges": true,
+            "spacing": 25,
+            "speed": 100,
+            "maxMessages": 0,
+            "shadow": false,
+            "colors": {
+              "owner": "",
+              "mod": "",
+              "member": "",
+              "chat": "",
+              "superchat": ""
+            }
+          },
+          "audio": {
+            "enabled": false,
+            "volume": 40,
+            "cooldown": 1000,
+            "events": {
+              "owner": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "mod": {
+                "enabled": false,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "member": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "chat": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "superchat": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              },
+              "membership": {
+                "enabled": true,
+                "volume": 50,
+                "sound": "theme"
+              }
+            }
+          },
+          "layout": "vertical",
+          "pos": "bottom-left",
+          "scale": 144,
+          "fade": 8,
+          "keep": 1,
+          "transition": "pop",
+          "fontFamily": "OptimaNova",
+          "fontSize": 18,
+          "textColor": "#FFFFFF",
+          "nameVariant": "cyan"
+        }
+      }
+    ]
+  }
+}
