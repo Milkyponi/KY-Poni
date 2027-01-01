@@ -20,8 +20,8 @@ impl Controller {
         );
         core.history.truncate(30);
     }
-    fn invoke(&self, name: &str, profile: Option<&str>) -> bool {
-        (self.0.host)("action", json!({"name":name,"profile":profile}))["ok"] == true
+    fn invoke(&self, name: &str) -> bool {
+        (self.0.host)("action", json!({"name":name}))["ok"] == true
     }
     fn activate(&self, name: &str, reason: &str) {
         let s = self.host_state();
@@ -39,7 +39,7 @@ impl Controller {
             self.note("Tema profil belum terpasang.")
         } else if s["dirty"] == true || self.0.core.lock().editing {
             self.note("Simpan perubahan profil sebelum beralih.")
-        } else if self.invoke("profile", Some(name)) {
+        } else if (self.0.host)("action", profile_request(name, &s))["ok"] == true {
             self.note(&format!("{reason} → {name}"))
         } else {
             self.note("Gagal mengaktifkan profil. Periksa penyimpanan lokal.")
@@ -62,7 +62,7 @@ impl Controller {
         } else if name == "studio" {
             self.toggle();
         } else if matches!(name, "hide" | "mute" | "clear" | "pause") {
-            self.invoke(name, None);
+            self.invoke(name);
         }
         self.refresh();
     }
@@ -93,17 +93,17 @@ impl Controller {
                 {
                     if host["targetConfirmed"] != true {
                         self.note("Konfirmasi kanal YouTube sebelum mengaktifkan chat.")
-                    } else if self.invoke("connect", None) {
+                    } else if self.invoke("connect") {
                         self.note("Menghubungkan chat saat siaran dimulai.")
                     } else {
                         self.note("Gagal menyambungkan chat.")
                     }
                 }
             } else if edge == Some(false) {
-                if s["stopChat"] == true && self.invoke("disconnect", None) {
+                if s["stopChat"] == true && self.invoke("disconnect") {
                     self.note("Siaran selesai, chat diputus.")
                 }
-                if s["clearOnStop"] == true && self.invoke("clear", None) {
+                if s["clearOnStop"] == true && self.invoke("clear") {
                     self.note("Siaran selesai, overlay dibersihkan.")
                 }
             }
@@ -119,7 +119,7 @@ impl Controller {
             let c = self.0.core.lock();
             c.generation == generation && !c.suspended && c.store.settings["standbyOnClose"] == true
         };
-        if should && self.invoke("disconnect", None) {
+        if should && self.invoke("disconnect") {
             self.note("OBS ditutup. Chat masuk mode siaga.")
         }
     }
@@ -176,7 +176,7 @@ impl Controller {
                 actual,
                 rule[key] == true,
             );
-            if change && self.invoke(key, None) {
+            if change && self.invoke(key) {
                 self.note(match (key, actual) {
                     ("hide", false) => "Overlay tersembunyi",
                     ("hide", true) => "Overlay ditampilkan",
@@ -212,4 +212,15 @@ fn manual_override_wins() {
     assert!(!override_change(&mut saved, false, false));
     assert!(!override_change(&mut saved, true, true));
     assert!(!override_change(&mut saved, true, false));
+}
+
+fn profile_request(name: &str, state: &Value) -> Value {
+    json!({"name":"profile","profile":name,"expectedActive":state["active"]})
+}
+#[test]
+fn activation_checks_observed_profile() {
+    assert_eq!(
+        profile_request("Game", &json!({"active":"Utama"})),
+        json!({"name":"profile","profile":"Game","expectedActive":"Utama"})
+    );
 }

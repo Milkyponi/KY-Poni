@@ -16,12 +16,20 @@ use tokio::time::{sleep, Duration, Instant};
 pub type Host = Arc<dyn Fn(&str, Value) -> Value + Send + Sync>;
 type Reply = oneshot::Sender<Result<(), String>>;
 type Setup = (Value, Reply);
+fn should_start(enabled: bool, locked: bool, generation: u64) -> bool {
+    enabled && !locked && generation == 0
+}
+fn should_retry(enabled: bool, error: &str) -> bool {
+    enabled && error != obs::AUTH
+}
+
 struct Core {
     store: Store,
     obs: Value,
     desktop: Value,
     secure: Option<bool>,
     locked: bool,
+    closed: bool,
     editing: bool,
     suspended: bool,
     recording: bool,
@@ -32,6 +40,26 @@ struct Core {
     session: Option<mpsc::Sender<Setup>>,
     last_profile: Value,
 }
+impl Core {
+    fn disconnect(&mut self) {
+        self.generation += 1;
+        self.session = None;
+        self.scene_revision += 1;
+        self.obs = obs::empty();
+    }
+}
+
+async fn wait_for_retry(
+    delay: Duration,
+    rx: &mut mpsc::Receiver<Setup>,
+    enabled: impl FnOnce() -> bool,
+) -> bool {
+    tokio::select! {
+        _ = sleep(delay) => enabled(),
+        _ = rx.recv() => false,
+    }
+}
+
 struct Inner {
     app: tauri::AppHandle,
     host: Host,
@@ -59,6 +87,7 @@ pub fn attach(app: &tauri::AppHandle, host: Host) -> Result<Controller, String> 
         desktop: json!({"tray":false,"registered":[],"failed":[],"loginError":""}),
         secure: None,
         locked: false,
+        closed: false,
         editing: false,
         suspended: false,
         recording: false,
@@ -90,10 +119,12 @@ pub fn attach(app: &tauri::AppHandle, host: Host) -> Result<Controller, String> 
         ctl.0.core.lock().secure = Some(available);
         ctl.refresh();
         let _guard = ctl.0.command.lock().await;
-        if ctl.settings()["autoConnect"] == true && ctl.0.core.lock().generation == 0 {
+        if ctl.can_autoconnect() {
             let credentials = ctl.password(ctl.settings(), Value::Null).await;
             if let Ok(password) = credentials {
-                let _ = ctl.start(password).await;
+                if ctl.can_autoconnect() {
+                    let _ = ctl.start(password).await;
+                }
             } else {
                 ctl.note("Periksa koneksi dan kata sandi OBS.");
                 ctl.refresh();
@@ -118,6 +149,51 @@ impl Controller {
         tauri::async_runtime::spawn_blocking(move || store.password(&settings, &data))
             .await
             .map_err(|_| "Kunci sistem tidak tersedia.")?
+    }
+    fn can_autoconnect(&self) -> bool {
+        let c = self.0.core.lock();
+        should_start(
+            c.store.settings["autoConnect"] == true,
+            c.locked,
+            c.generation,
+        )
+    }
+    async fn save(
+        &self,
+        patch: Value,
+        name: Option<String>,
+        password: Option<String>,
+    ) -> Result<(), String> {
+        let (store, generation) = {
+            let c = self.0.core.lock();
+            if c.locked {
+                return Err("Studio dikunci.".into());
+            }
+            (c.store.clone(), c.generation)
+        };
+        let ctl = self.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            store.save_with(
+                &patch,
+                name.as_deref(),
+                password.as_deref(),
+                |next, file| {
+                    let mut c = ctl.0.core.lock();
+                    if c.closed || c.locked || generation != c.generation {
+                        return Err("Studio ditutup atau dikunci.".into());
+                    }
+                    next.persist(file)?;
+                    // Stop retries against the previous endpoint before keyring cleanup.
+                    if password.is_some() || !same(&c.store.settings, &next.settings) {
+                        c.disconnect();
+                    }
+                    c.store = next;
+                    Ok(())
+                },
+            )
+        })
+        .await
+        .map_err(|_| "Gagal menyimpan pengaturan desktop.")?
     }
     pub fn wait_for_stream(&self) -> bool {
         self.settings()["startChat"] == true
@@ -155,18 +231,17 @@ impl Controller {
         self.update_tray(v);
     }
     fn disconnect(&self) {
-        let mut c = self.0.core.lock();
-        c.generation += 1;
-        c.session = None;
-        c.scene_revision += 1;
-        c.obs = obs::empty();
+        self.0.core.lock().disconnect();
     }
     async fn start(&self, password: String) -> Result<(), String> {
-        self.disconnect();
         let (tx, rx) = mpsc::channel(1);
         let (ready, wait) = oneshot::channel();
         let generation = {
             let mut c = self.0.core.lock();
+            if c.closed || c.locked {
+                return Err("Studio ditutup atau dikunci.".into());
+            }
+            c.disconnect();
             c.session = Some(tx);
             c.generation
         };
@@ -244,11 +319,14 @@ impl Controller {
             if let Some(r) = ready.take() {
                 let _ = r.send(Err(error.clone()));
             }
-            if error == obs::AUTH || self.settings()["reconnect"] != true {
+            if !should_retry(self.settings()["reconnect"] == true, &error) {
                 return;
             }
-            tokio::select! {_=sleep(Duration::from_secs(delay))=>{},_=rx.recv()=>return}
-            if self.settings()["reconnect"] != true {
+            if !wait_for_retry(Duration::from_secs(delay), &mut rx, || {
+                self.settings()["reconnect"] == true
+            })
+            .await
+            {
                 return;
             }
             delay = (delay * 2).min(30);
@@ -270,11 +348,7 @@ impl Controller {
         if !self.publish(generation, status) {
             return Err("Koneksi OBS berubah.".into());
         }
-        self.0
-            .core
-            .lock()
-            .store
-            .save(&json!({}), Some(&input), None)?;
+        self.save(json!({}), Some(input), None).await?;
         self.note("Sumber OBS siap.");
         Ok(())
     }
@@ -322,11 +396,8 @@ impl Controller {
             }
             "save" => {
                 let prev = self.settings();
-                self.0.core.lock().store.save(&data, None, None)?;
+                self.save(data, None, None).await?;
                 let next = self.settings();
-                if !same(&prev, &next) {
-                    self.disconnect();
-                }
                 self.apply(&prev);
                 if ["sceneSync", "fallback", "mappings"]
                     .iter()
@@ -338,6 +409,9 @@ impl Controller {
             "connect" | "test" => {
                 let settings = normalize(&self.settings(), &data)?;
                 let password = self.password(settings.clone(), data.clone()).await?;
+                if self.0.core.lock().locked {
+                    return Err("Studio dikunci.".into());
+                }
                 let remember = data["remember"] == true;
                 if op == "test"
                     || remember && data["password"].as_str().is_some_and(|p| !p.is_empty())
@@ -345,28 +419,31 @@ impl Controller {
                     obs::Session::open(&settings, &password).await?;
                 }
                 if op == "connect" {
-                    {
-                        let mut c = self.0.core.lock();
-                        if c.locked {
-                            return Err("Studio dikunci.".into());
-                        }
-                        let endpoint = json!({
-                           "host":settings["host"],"port":settings["port"],
-                           "reconnect":settings["reconnect"]
-                        });
-                        c.store.save(
-                            &endpoint,
-                            None,
-                            Some(if remember { &password } else { "" }),
-                        )?;
+                    let endpoint = json!({
+                       "host":settings["host"],"port":settings["port"],
+                       "reconnect":settings["reconnect"]
+                    });
+                    self.save(
+                        endpoint,
+                        None,
+                        Some(if remember {
+                            password.clone()
+                        } else {
+                            String::new()
+                        }),
+                    )
+                    .await?;
+                    if self.0.core.lock().locked {
+                        self.disconnect();
+                        self.refresh();
+                        return Err("Studio dikunci.".into());
                     }
                     self.start(password).await?;
                 }
             }
             "disconnect" => self.disconnect(),
             "forget" => {
-                self.0.core.lock().store.save(&json!({}), None, Some(""))?;
-                self.disconnect();
+                self.save(json!({}), None, Some(String::new())).await?;
             }
             "setup" => {
                 let (tx, rx) = oneshot::channel();

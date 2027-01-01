@@ -54,6 +54,8 @@ struct Inner {
 struct State {
     generation: u64,
     status: Value,
+    status_pending: bool,
+    status_waiter: bool,
     seen_video: String,
     seen: HashSet<String>,
     order: VecDeque<String>,
@@ -108,7 +110,7 @@ impl State {
             }
             _ => {}
         }
-        json!({"type":"SYSTEM_STATUS","data":data})
+        json!({"_generation": self.generation, "type":"SYSTEM_STATUS","data":data})
     }
 
     fn message(&mut self, item: &Value, real: bool) -> Value {
@@ -116,7 +118,7 @@ impl State {
         if real {
             self.status["lastMessageAt"] = json!(chrono::Utc::now().timestamp_millis())
         }
-        json!({"type":"CHAT_MESSAGE","data":item,"lastMessageAt":self.status["lastMessageAt"]})
+        json!({"_generation": self.generation, "type":"CHAT_MESSAGE","data":item,"lastMessageAt":self.status["lastMessageAt"]})
     }
 }
 
@@ -132,6 +134,8 @@ impl Chat {
                 runtime: Handle::try_current().ok(),
                 state: Mutex::new(State {
                     generation: 0,
+                    status_pending: false,
+                    status_waiter: false,
                     status: json!({"status":"idle","target":null,"liveId":null,"channelId":null,"profile":null,"messageCount":0,"lastMessageAt":null,"muted":false,"hidden":false,"paused":false}),
                     seen_video: String::new(),
                     seen: HashSet::new(),
@@ -151,11 +155,37 @@ impl Chat {
             .profile(&Target::parse(target)?, target.trim())
             .await
     }
+    /// Validate events at the receiver, including events queued before disconnect.
+    pub fn accepts(&self, event: &Value) -> bool {
+        event["_generation"].as_u64() == Some(self.inner.state.lock().unwrap().generation)
+    }
+
+    /// Await queue capacity before counting a simulation. Do not move a pending
+    /// simulation to a different session if the target changes in the meantime.
+    pub async fn simulate_wait(&self, body: &Value) -> Result<Value, String> {
+        let generation = self.inner.state.lock().unwrap().generation;
+        let permit = self
+            .inner
+            .tx
+            .reserve()
+            .await
+            .map_err(|_| CANCELLED.to_string())?;
+        let mut s = self.inner.state.lock().unwrap();
+        if generation != s.generation {
+            return Err(CANCELLED.into());
+        }
+        let item = message::simulate(body);
+        permit.send(s.message(&item, false));
+        Ok(item)
+    }
+
+    /// Best effort for synchronous callers. HTTP handlers should use simulate_wait.
     pub fn simulate(&self, body: &Value) -> Value {
         let item = message::simulate(body);
         let mut s = self.inner.state.lock().unwrap();
-        let event = s.message(&item, false);
-        self.emit(event, s.generation);
+        if let Ok(permit) = self.inner.tx.try_reserve() {
+            permit.send(s.message(&item, false));
+        }
         item
     }
 
@@ -164,19 +194,32 @@ impl Chat {
             .ok()
             .or_else(|| self.inner.runtime.clone())
     }
-    fn emit(&self, event: Value, generation: u64) {
-        if let Err(mpsc::error::TrySendError::Full(event)) = self.inner.tx.try_send(event) {
-            if let Some(runtime) = self.runtime() {
-                let inner = self.inner.clone();
-                runtime.spawn(async move {
-                    if let Ok(permit) = inner.tx.reserve().await {
-                        let s = inner.state.lock().unwrap();
-                        if generation == s.generation {
-                            permit.send(event)
-                        }
+    // Synchronous transitions share a single deferred notification. Read the
+    // latest state under lock instead of storing a snapshot across an await.
+    fn emit_status(&self, state: &mut State) {
+        if let Ok(permit) = self.inner.tx.try_reserve() {
+            state.status_pending = false;
+            permit.send(state.event(None));
+            return;
+        }
+        state.status_pending = true;
+        if state.status_waiter {
+            return;
+        }
+        if let Some(runtime) = self.runtime() {
+            state.status_waiter = true;
+            let inner = self.inner.clone();
+            runtime.spawn(async move {
+                let permit = inner.tx.reserve().await;
+                let mut state = inner.state.lock().unwrap();
+                state.status_waiter = false;
+                if let Ok(permit) = permit {
+                    if state.status_pending {
+                        state.status_pending = false;
+                        permit.send(state.event(None));
                     }
-                });
-            }
+                }
+            });
         }
     }
 
@@ -206,7 +249,7 @@ impl Chat {
         }
         state.status["target"] = json!(raw);
         state.transition("connecting");
-        self.emit(state.event(None), state.generation);
+        self.emit_status(&mut state);
         let session = Session {
             inner: self.inner.clone(),
             generation: state.generation,
@@ -233,7 +276,7 @@ impl Chat {
         state.generation += 1;
         state.transition("idle");
         state.status["channelId"] = Value::Null;
-        self.emit(state.event(None), state.generation);
+        self.emit_status(&mut state);
     }
 }
 
@@ -251,6 +294,9 @@ impl Session {
             return None;
         }
         if let Some(event) = change(&mut s) {
+            if event["type"] == "SYSTEM_STATUS" {
+                s.status_pending = false;
+            }
             permit.send(event)
         }
         Some(s.status.clone())
@@ -336,7 +382,10 @@ impl Session {
                 Err(e)
                     if e == api::NOT_FOUND
                         || (ready.is_some()
-                            && (!can_wait || matches!(target, Target::Legacy(_)))) =>
+                            && (!can_wait
+                                || (matches!(target, Target::Legacy(_))
+                                    && channel.is_none()
+                                    && e != api::DISABLED))) =>
                 {
                     self.status("error", Some(&e), channel.as_deref()).await;
                     if let Some(tx) = ready.take() {

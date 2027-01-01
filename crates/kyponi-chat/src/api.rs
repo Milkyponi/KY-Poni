@@ -103,9 +103,12 @@ impl Api {
             Target::Channel(id) => Some(id.clone()),
             _ => None,
         };
-        match self.resolve(&resolved).await? {
-            Target::Video(id) => Ok((Some(id), channel)),
-            Target::Channel(id) => Ok((None, Some(id))),
+        match self.resolve(&resolved).await {
+            Ok(Target::Video(id)) => Ok((Some(id), channel)),
+            Ok(Target::Channel(id)) => Ok((None, Some(id))),
+            // Legacy identity was confirmed before this separate live probe.
+            Err(_) if matches!(target, Target::Legacy(_)) => Ok((None, channel)),
+            Err(error) => Err(error),
             _ => unreachable!(),
         }
     }

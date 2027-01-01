@@ -1,4 +1,3 @@
-
 use super::*;
 #[test]
 fn reject_cross_site_origins() {
@@ -42,4 +41,30 @@ fn reject_non_release_assets() {
         "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/undertale.zip",
         false
     ));
+}
+#[tokio::test]
+async fn automation_cannot_overwrite_edits_or_race_a_manual_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(0, dir.path().into()).await.unwrap();
+    api(
+        &s,
+        "POST",
+        "/api/profiles",
+        json!({"action":"create","name":"Game"}),
+        false,
+    )
+    .await
+    .unwrap();
+    let switch = |active: &str| {
+        s.host(
+            "action",
+            json!({"name":"profile","profile":"Utama","expectedActive":active}),
+        )
+    };
+    assert_eq!(switch("Old")["ok"], false);
+    api(&s, "POST", "/api/config", json!({"theme":"classic"}), false)
+        .await
+        .unwrap();
+    assert_eq!(switch("Game")["ok"], false);
+    assert_eq!(s.host("state", V::Null)["active"], "Game");
 }

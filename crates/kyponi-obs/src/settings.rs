@@ -161,12 +161,57 @@ impl Store {
         }
         Ok(supplied.into())
     }
-    // Write the credential under a fresh reference so a failed rename cannot replace the old password.
+    // Electron safeStorage ciphertext cannot be opened by the native keyring.
+    // Preserve the exact old file before the first replacement, including unknown fields.
+    fn backup_v1(&self) -> std::io::Result<()> {
+        let backup = self.dir.join("desktop.v1.json");
+        if backup.is_file() {
+            return Ok(());
+        }
+        let bytes = match fs::read(self.dir.join("desktop.json")) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        if serde_json::from_slice::<Value>(&bytes)
+            .is_ok_and(|v| v.get("keyring").is_some() && v.get("secret").is_none())
+        {
+            return Ok(());
+        }
+        let mut f = tempfile::NamedTempFile::new_in(&self.dir)?;
+        f.write_all(&bytes)?;
+        f.as_file().sync_all()?;
+        f.persist_noclobber(backup)?;
+        Ok(())
+    }
+
+    #[cfg(test)]
     pub fn save(
         &mut self,
         patch: &Value,
         name: Option<&str>,
         password: Option<&str>,
+    ) -> Result<(), String> {
+        self.clone().save_with(patch, name, password, |next, file| {
+            next.persist(file)?;
+            *self = next;
+            Ok(())
+        })
+    }
+
+    pub fn persist(&self, file: tempfile::NamedTempFile) -> Result<(), String> {
+        file.persist(self.dir.join("desktop.json"))
+            .map_err(|_| "Gagal menyimpan pengaturan desktop.")?;
+        Ok(())
+    }
+
+    // The only operation requiring the Studio state lock is the final rename and publication.
+    pub fn save_with(
+        &self,
+        patch: &Value,
+        name: Option<&str>,
+        password: Option<&str>,
+        commit: impl FnOnce(Self, tempfile::NamedTempFile) -> Result<(), String>,
     ) -> Result<(), String> {
         let s = normalize(&self.settings, patch)?;
         let unchanged = same(&s, &self.settings);
@@ -184,8 +229,9 @@ impl Store {
             None if unchanged => old,
             None => None,
         };
-        let result = (|| -> std::io::Result<()> {
+        let result = (|| -> std::io::Result<tempfile::NamedTempFile> {
             fs::create_dir_all(&self.dir)?;
+            self.backup_v1()?;
             let mut f = tempfile::NamedTempFile::new_in(&self.dir)?;
             f.write_all(
                 json!({"settings":s,"name":name,"keyring":id.map(|i|i.to_string())})
@@ -193,9 +239,19 @@ impl Store {
                     .as_bytes(),
             )?;
             f.as_file().sync_all()?;
-            f.persist(self.dir.join("desktop.json"))?;
-            Ok(())
-        })();
+            Ok(f)
+        })()
+        .map_err(|_| "Gagal menyimpan pengaturan desktop.".to_string())
+        .and_then(|file| {
+            let next = Self {
+                settings: s.clone(),
+                name,
+                id,
+                dir: self.dir.clone(),
+                read_error: false,
+            };
+            commit(next, file)
+        });
         let remove = |settings: &Value, reference: Option<uuid::Uuid>| {
             if let Some(i) = reference {
                 if let Ok(e) = entry(settings, i) {
@@ -203,18 +259,13 @@ impl Store {
                 }
             }
         };
-        if result.is_err() {
-            if old != id {
-                remove(&s, id)
-            }
-            return Err("Gagal menyimpan pengaturan desktop.".into());
-        }
         if old != id {
-            remove(&self.settings, old)
+            if result.is_err() {
+                remove(&s, id)
+            } else {
+                remove(&self.settings, old)
+            }
         }
-        self.settings = s;
-        self.name = name;
-        self.id = id;
-        Ok(())
+        result
     }
 }

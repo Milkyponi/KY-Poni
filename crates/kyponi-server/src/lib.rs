@@ -27,7 +27,7 @@ use tokio::sync::{mpsc, watch};
 mod contracts;
 mod downloads;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-static PUBLIC: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../src/public");
+static PUBLIC: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../dist/studio");
 type Result<T> = std::result::Result<T, String>;
 struct Client {
     tx: mpsc::Sender<String>,
@@ -68,7 +68,9 @@ impl Data {
         for c in self.clients.values() {
             if audio && !sent && c.external && c.audio {
                 let mut a = v.clone();
-                a["audible"] = json!(true);
+                if !test {
+                    a["audible"] = json!(true);
+                }
                 sent = c.tx.try_send(a.to_string()).is_ok();
             } else if !test {
                 let _ = c.tx.try_send(text.clone());
@@ -172,6 +174,12 @@ impl Server {
         tokio::spawn(async move {
             while let Some(mut event) = rx.recv().await {
                 let Some(inner) = weak.upgrade() else { break };
+                if !inner.chat.accepts(&event) {
+                    continue;
+                }
+                if let Some(object) = event.as_object_mut() {
+                    object.remove("_generation");
+                }
                 let mut data = inner.data.lock();
                 let Data { live, filters, .. } = &mut *data;
                 if event["type"] == "CHAT_MESSAGE" {
@@ -233,14 +241,7 @@ impl Server {
                     .filter(|i| !downloads::has_theme(&self.0.dir, string(&i["look"]["theme"])))
                     .map(|i| &i["name"])
                     .collect();
-                let dirty = items
-                    .iter()
-                    .find(|i| i["name"] == profiles["active"])
-                    .is_none_or(|i| {
-                        i["look"]
-                            .as_object()
-                            .is_none_or(|o| o.iter().any(|(k, v)| cfg[k] != *v))
-                    });
+                let dirty = profile_dirty(&cfg);
                 return json!({"profiles":names,"active":profiles["active"],"missingThemes":missing,"hidden":d.live.hidden,"paused":d.live.paused,"muted":d.live.muted,"youtube":self.0.chat.status()["status"],"dirty":dirty,"targetConfirmed":cfg["targetConfirmed"],"port":self.port()});
             }
             "action" => {}
@@ -249,7 +250,11 @@ impl Server {
         let res = match string(&arg["name"]) {
             "profile" => {
                 let cfg = d.store.config();
-                d.store.request("POST","/api/profiles",json!({"action":"activate","name":arg["profile"],"expectedActive":cfg["profiles"]["active"]})).map(|_|d.config_changed())
+                if profile_dirty(&cfg) || arg["expectedActive"] != cfg["profiles"]["active"] {
+                    Err("Profil telah berubah. Simpan dahulu.".into())
+                } else {
+                    d.store.request("POST","/api/profiles",json!({"action":"activate","name":arg["profile"],"expectedActive":arg["expectedActive"]})).map(|_|d.config_changed())
+                }
             }
             "connect" => {
                 let c = d.store.config();
@@ -383,12 +388,6 @@ async fn route(
                 return StatusCode::BAD_REQUEST.into_response();
             }
             let mime = mime_guess::from_path(rel).first_or_octet_stream();
-            if rel == "desktop.js" {
-                return file(
-                    "application/javascript",
-                    include_str!("../../../dist/desktop.js"),
-                );
-            }
             if let Some(p) = rel.strip_prefix("themes/") {
                 if let Some((id, sub)) = p.split_once('/') {
                     if let Some(bytes) = downloads::theme_asset(&s.0.dir, id, sub) {
@@ -494,7 +493,9 @@ async fn api(s: &Server, method: &str, path: &str, b: V, refresh: bool) -> Resul
             s.0.data.lock().send(json!({"type":"OVERLAY_TEST"}));
             Ok(json!({"success":true}))
         }
-        ("POST", "/api/simulate") => Ok(json!({"success":true,"item":chat.simulate(&b)})),
+        ("POST", "/api/simulate") => {
+            Ok(json!({"success":true,"item":chat.simulate_wait(&b).await?}))
+        }
         ("POST", "/api/shutdown") => {
             s.0.stop.send_replace(true);
             Ok(json!({"success":true}))
@@ -528,4 +529,13 @@ async fn api(s: &Server, method: &str, path: &str, b: V, refresh: bool) -> Resul
         }
         _ => s.0.downloads.request(s, method, path, b, refresh).await,
     }
+}
+
+fn profile_dirty(cfg: &V) -> bool {
+    let profiles = &cfg["profiles"];
+    profiles["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|i| i["name"] == profiles["active"]))
+        .and_then(|p| p["look"].as_object())
+        .is_none_or(|o| o.iter().any(|(k, v)| cfg[k] != *v))
 }

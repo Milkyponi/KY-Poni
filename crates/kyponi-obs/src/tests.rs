@@ -257,3 +257,66 @@ fn command_can_cross_async_ipc_boundary() {
     }
     let _: fn(&crate::Controller) = check;
 }
+
+#[test]
+fn migrate_v1_desktop_without_overwriting_downgrade_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("desktop.json");
+    let backup = dir.path().join("desktop.v1.json");
+    let original=br#"{ "settings":{"host":"localhost","autoConnect":true}, "secret":"encrypted-v1", "name":"A" }"#;
+    std::fs::write(&file, original).unwrap();
+    let mut store = Store::load(dir.path().into());
+    assert!(!backup.exists());
+    store.save(&json!({"startChat":true}), None, None).unwrap();
+    assert_eq!(std::fs::read(&backup).unwrap(), original);
+    assert!(!std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("encrypted-v1"));
+    std::fs::write(&file, br#"{"settings":{},"secret":"other"}"#).unwrap();
+    store.save(&json!({"startChat":false}), None, None).unwrap();
+    assert_eq!(std::fs::read(&backup).unwrap(), original);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(backup).unwrap().permissions().mode() & 0o077,
+            0
+        );
+    }
+}
+
+#[test]
+fn interrupted_save_never_replaces_configuration() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::load(dir.path().into());
+    let failure = store.save_with(&json!({"autoConnect":true}), None, None, |_, _| {
+        Err("Studio dikunci.".into())
+    });
+    assert!(failure.is_err());
+    assert!(!dir.path().join("desktop.json").exists());
+}
+#[test]
+fn startup_lock_retry_policy() {
+    assert!(super::should_start(true, false, 0));
+    assert!(!super::should_start(true, true, 0));
+    assert!(!super::should_start(true, false, 1));
+    assert!(!super::should_start(false, false, 0));
+    assert!(!super::should_retry(true, AUTH));
+    assert!(!super::should_retry(false, "disconnected"));
+    assert!(super::should_retry(true, "disconnected"));
+}
+
+#[tokio::test]
+async fn retry_respects_disconnect_and_updated_policy() {
+    use std::time::Duration;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    assert!(super::wait_for_retry(Duration::ZERO, &mut rx, || true).await);
+    assert!(!super::wait_for_retry(Duration::ZERO, &mut rx, || false).await);
+    drop(tx);
+    let result = tokio::time::timeout(
+        Duration::from_millis(100),
+        super::wait_for_retry(Duration::from_secs(30), &mut rx, || true),
+    )
+    .await;
+    assert!(!result.unwrap());
+}

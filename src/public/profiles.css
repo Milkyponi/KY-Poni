@@ -58,3 +58,11 @@
   outline: 2px solid var(--accent-text);
   outline-offset: 1px;
 }
+
+/* WebKitGTK paints the native select over the dark Studio palette. */
+#profile-select, #integration select, #backup-tools select {
+  appearance: none;
+  color-scheme: dark;
+  background: var(--bg-input) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23bbb' fill='none'/%3E%3C/svg%3E") no-repeat right 8px center;
+  padding-right: 25px;
+}

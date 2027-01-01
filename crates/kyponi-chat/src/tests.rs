@@ -295,3 +295,97 @@ fn invalidation_and_untrusted_emotes() {
     assert_eq!(next.unwrap(), "more");
     assert_eq!(messages[0]["message"], "&lt;hai&gt; &amp; :abc:");
 }
+
+#[tokio::test]
+async fn queued_events_are_invalidated_and_idle_is_coalesced() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let chat = Chat::new(tx);
+    chat.simulate(&json!({}));
+    let previous = rx.recv().await.unwrap();
+    assert!(chat.accepts(&previous));
+    chat.simulate(&json!({}));
+    for _ in 0..100 {
+        chat.disconnect();
+    }
+    assert!(!chat.accepts(&previous));
+    assert!(!chat.accepts(&rx.recv().await.unwrap()));
+    let event = rx.recv().await.unwrap();
+    assert!(chat.accepts(&event));
+    assert_eq!(event["data"]["status"], "idle");
+    assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn delayed_status_never_overwrites_newer_state() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let chat = Chat::new(tx);
+    chat.simulate(&json!({}));
+    chat.disconnect();
+    let session = Session {
+        inner: chat.inner.clone(),
+        generation: 1,
+    };
+    rx.try_recv().unwrap();
+    session.status("connected", None, None).await.unwrap();
+    assert_eq!(rx.recv().await.unwrap()["data"]["status"], "connected");
+    tokio::task::yield_now().await;
+    assert!(rx.try_recv().is_err());
+    let item = chat
+        .simulate_wait(&json!({"message":"test"}))
+        .await
+        .unwrap();
+    let event = rx.recv().await.unwrap();
+    assert!(chat.accepts(&event));
+    assert_eq!(event["data"], item);
+}
+
+#[tokio::test(start_paused = true)]
+async fn resolved_channels_with_disabled_chat_wait() {
+    for target in ["youtube.com/c/Example", "@Example", CHANNEL] {
+        let (chat, _events, mut req) = fixture();
+        let (result, _) = tokio::join!(chat.connect_wait(target), async {
+            loop {
+                let (path, body, reply) = req.recv().await.unwrap();
+                let data = match path {
+                    "navigation/resolve_url" if body["url"].as_str().unwrap().contains("/c/") => {
+                        json!({"endpoint":{"browseEndpoint":{"browseId":CHANNEL}}})
+                    }
+                    "navigation/resolve_url" => {
+                        json!({"endpoint":{"watchEndpoint":{"videoId":VIDEO}}})
+                    }
+                    "browse" | "next" => json!({}),
+                    _ => panic!(),
+                };
+                reply.send(Ok(data)).unwrap();
+                if path == "next" {
+                    break;
+                }
+            }
+        });
+        assert_eq!(result.unwrap()["status"], "waiting");
+        chat.disconnect();
+    }
+}
+
+#[tokio::test]
+async fn legacy_identity_survives_failed_live_probe() {
+    let (chat, _events, mut req) = fixture();
+    let url = Target::parse("youtube.com/user/Example").unwrap();
+    for second in [
+        Err("timeout".to_owned()),
+        Ok(json!({"endpoint":{"browseEndpoint":{"browseId":CHANNEL}}})),
+    ] {
+        let (result, _) = tokio::join!(chat.inner.api.probe(&url), async {
+            req.recv()
+                .await
+                .unwrap()
+                .2
+                .send(Ok(
+                    json!({"endpoint":{"browseEndpoint":{"browseId":CHANNEL}}}),
+                ))
+                .unwrap();
+            req.recv().await.unwrap().2.send(second).unwrap();
+        });
+        assert_eq!(result.unwrap(), (None, Some(CHANNEL.into())));
+    }
+}

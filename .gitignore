@@ -16,3 +16,6 @@ assets-export/
 _internal/
 PROJECT.md
 /target/
+
+/src-tauri/gen/
+/.cargo/

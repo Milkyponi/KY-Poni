@@ -179,13 +179,29 @@ impl Controller {
                 }
             }
         }
-        self.disconnect();
+        {
+            let mut c = self.0.core.lock();
+            c.closed = true;
+            c.disconnect();
+        }
         if self.0.shortcuts {
             let _ = self.0.app.global_shortcut().unregister_all();
         }
         self.0.app.exit(0);
     }
     pub(super) fn bind(&self) {
+        // Dispatch the whole operation before the plugin acquires its own lock.
+        // The window close handler also unregisters shortcuts on this thread.
+        let ctl = self.clone();
+        let _ = self.0.app.run_on_main_thread(move || {
+            ctl.bind_on_main();
+            ctl.refresh();
+        });
+    }
+    fn bind_on_main(&self) {
+        if self.0.core.lock().closed {
+            return;
+        }
         let s = self.settings();
         let mut registered = Vec::new();
         let mut failed = Vec::new();
