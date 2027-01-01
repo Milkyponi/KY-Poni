@@ -65,7 +65,11 @@ impl Data {
             && !self.live.hidden;
         let mut sent = false;
         let text = v.to_string();
-        for c in self.clients.values() {
+        // Leave room for state changes when a chat burst outruns a browser.
+        self.clients.retain(|_, c| {
+            if v["type"] == "CHAT_MESSAGE" && c.tx.capacity() <= 16 {
+                return true;
+            }
             if audio && !sent && c.external && c.audio {
                 let mut a = v.clone();
                 if !test {
@@ -73,9 +77,10 @@ impl Data {
                 }
                 sent = c.tx.try_send(a.to_string()).is_ok();
             } else if !test {
-                let _ = c.tx.try_send(text.clone());
+                return c.tx.try_send(text.clone()).is_ok();
             }
-        }
+            true
+        });
         sent
     }
     fn count_change(&mut self) {
@@ -311,18 +316,27 @@ async fn ws(State(s): State<Server>, headers: HeaderMap, upgrade: WebSocketUpgra
 async fn session(s: Server, mut socket: WebSocket) {
     let (tx, mut rx) = mpsc::channel(128);
     let id = s.0.seq.fetch_add(1, Ordering::Relaxed);
-    let _ = tx.try_send(json!({"type":"SYSTEM_STATUS","data":s.status()}).to_string());
-    s.0.data.lock().clients.insert(
-        id,
-        Client {
-            tx,
-            external: false,
-            audio: false,
-        },
-    );
-    loop {
+    {
+        let mut status = s.0.chat.status();
+        let mut d = s.0.data.lock();
+        enrich(&mut status, &d);
+        let _ = tx.try_send(json!({"type":"SYSTEM_STATUS","data":status}).to_string());
+        d.clients.insert(
+            id,
+            Client {
+                tx,
+                external: false,
+                audio: false,
+            },
+        );
+    }
+    while !rx.is_closed() {
         tokio::select! {
-         event=rx.recv()=>{let Some(msg)=event else{break};if socket.send(Message::Text(msg.into())).await.is_err(){break}}
+         event=rx.recv()=>{
+            let Some(msg)=event else{break};
+            let send=socket.send(Message::Text(msg.into()));
+            if !matches!(tokio::time::timeout(std::time::Duration::from_secs(3),send).await,Ok(Ok(()))){break}
+         }
          frame=socket.recv()=>match frame{
            Some(Ok(Message::Text(text)))=>{
             let Ok(m)=serde_json::from_str::<V>(&text) else{continue};

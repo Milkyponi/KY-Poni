@@ -933,6 +933,7 @@
     };
 
     ws.onclose = function () {
+      if (!isPreview) canvas.style.setProperty('opacity', '0', 'important');
       player?.stop();
       console.warn('[KY-Poni Core Overlay] Connection closed. Reconnecting in 3s...');
       setTimeout(connectWebSocket, 3000);

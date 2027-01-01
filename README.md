@@ -116,9 +116,7 @@ Setelah chat YouTube tersambung kembali, Studio menampilkan pemberitahuan singka
 
 ## Linux dan Wayland
 
-Buka KY-Poni seperti biasa. Jika proses GPU gagal dua kali saat jendela pertama disiapkan, KY-Poni memeriksa apakah XWayland tersedia. Jika tersedia, aplikasi membuka ulang Studio satu kali melalui XWayland sebelum memulai server overlay dan koneksi YouTube. Saat siaran sudah berjalan, fitur ini tidak akan memulai ulang aplikasi.
-
-KY-Poni mengingat pilihan XWayland selama tujuh hari untuk versi Electron yang sama. Setelah itu, aplikasi mencoba Wayland native kembali. Jika XWayland tidak tersedia, Electron tetap menangani pemulihan grafis di Wayland.
+Saat Wayland dan X11 tersedia, KY-Poni memeriksa WebGL di jendela WebKit tersembunyi sebelum menjalankan Studio. Jika pemeriksaan gagal atau melebihi enam detik, aplikasi memilih XWayland selama tujuh hari untuk versi KY-Poni tersebut. Pemeriksaan ini berjalan saat startup saja.
 
 Untuk memilih mode sendiri, jalankan AppImage dengan `--ozone-platform=wayland` atau `--ozone-platform=x11`. Pilihan manual menonaktifkan perpindahan otomatis untuk sesi itu. URL OBS tetap sama.
 
@@ -133,6 +131,7 @@ Tema tambahan tersedia di repositori katalog [Milkyponi/ky-poni-themes](https://
 - Ace Attorney Courtroom
 - Among Us Meeting Chat
 - Persona 4 Golden
+- Hades
 
 Konfigurasi pengguna dan tema yang sudah diunduh disimpan di direktori data OS, jadi tidak hilang saat kamu mengganti berkas aplikasi ke versi yang lebih baru:
 
@@ -141,12 +140,14 @@ Konfigurasi pengguna dan tema yang sudah diunduh disimpan di direktori data OS, 
 
 ## Menjalankan dari kode sumber
 
+Siapkan Rust, Node.js dan dependensi build Tauri v2, termasuk WebKitGTK 4.1 di Linux atau WebView2 di Windows. Paket portable Windows dengan loader DLL terpisah memerlukan NSIS saat build. Lihat [panduan migrasi](docs/MIGRATION.md) untuk cadangan dan uji desktop.
+
 ```bash
 git clone https://github.com/Milkyponi/KY-Poni.git
 cd KY-Poni
-npm install
-npm start          # jalankan jendela desktop Electron
-npm test           # jalankan seluruh suite pengujian
+npm ci --ignore-scripts
+npm start          # Studio Tauri v2
+npm test           # TypeScript, Rust dan integrasi server
 npm run build:linux
 npm run build:win
 ```

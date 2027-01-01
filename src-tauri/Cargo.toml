@@ -10,6 +10,7 @@ authors= ["Milkyponi"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rfd="0.18"
 tauri = {version="2",features= ["tray-icon", "image-png"] }
 tauri-plugin-single-instance="2"
 kyponi-obs= {path="../crates/kyponi-obs"}

@@ -1,22 +1,28 @@
 {
-  "version": "1.0.0",
-  "updatedAt": "2026-11-04",
+  "version": "1.4.1",
+  "updatedAt": "2026-12-29",
   "repository": "https://github.com/Milkyponi/ky-poni-themes",
   "themes": [
     {
       "id": "persona5",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/persona5.png",
       "name": "Persona 5 Phantom",
       "version": "1.0.0",
       "author": "Milkyponi",
       "previewColor": "#D03D3D",
       "installed": true,
       "isBuiltIn": true,
-      "tags": ["JRPG", "Comic", "Persona", "All-Out Attack"],
+      "tags": [
+        "JRPG",
+        "Comic",
+        "Persona",
+        "All-Out Attack"
+      ],
       "presets": {
         "fontFamily": "OptimaNova",
         "fontSize": 16,
         "textColor": "#FFFFFF",
-        "recommendedLayout": "vertical"
+        "recommendedLayout": "vertical-wide"
       },
       "fonts": [
         {
@@ -29,33 +35,37 @@
       "id": "persona3reload",
       "name": "Persona 3 Reload",
       "version": "1.0.0",
-      "author": "Milkyponi",
+      "author": "Milky Brain (Fonzy)",
       "previewColor": "#00D2FF",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/persona3reload.png",
       "installed": true,
       "isBuiltIn": true,
-      "tags": ["JRPG", "Persona", "Tartarus", "Agane", "Anime"],
+      "tags": ["JRPG", "Persona", "Tartarus", "Agane"],
       "presets": {
         "fontFamily": "Agane",
         "fontSize": 16,
         "textColor": "#FFFFFF",
+        "nameVariant": "cyan",
         "recommendedLayout": "vertical"
       },
       "fonts": [
-        {
-          "name": "Agane",
-          "label": "Aganè (Official P3R Dialogue)"
-        }
+        { "name": "Agane", "label": "Aganè (Official P3R Dialogue)" }
       ]
     },
     {
       "id": "classic",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/classic.png",
       "name": "Clean Modern Minimal",
       "version": "1.0.0",
       "author": "Milkyponi",
       "previewColor": "#2563EB",
       "installed": true,
       "isBuiltIn": true,
-      "tags": ["Minimal", "Glassmorphism", "Clean"],
+      "tags": [
+        "Minimal",
+        "Glassmorphism",
+        "Clean"
+      ],
       "presets": {
         "fontFamily": "Inter",
         "fontSize": 16,
@@ -71,12 +81,18 @@
     },
     {
       "id": "undertale",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/undertale.png",
       "name": "Undertale Retro Box",
       "version": "1.0.0",
       "author": "Milkyponi",
       "previewColor": "#FFFFFF",
       "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/undertale.zip",
-      "tags": ["8-Bit", "Pixel Art", "Retro RPG", "Monochrome"],
+      "tags": [
+        "8-Bit",
+        "Pixel Art",
+        "Retro RPG",
+        "Monochrome"
+      ],
       "presets": {
         "fontFamily": "VT323",
         "fontSize": 20,
@@ -92,12 +108,18 @@
     },
     {
       "id": "cyberpunk2077",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/cyberpunk2077.png",
       "name": "Cyberpunk 2077 Night City HUD",
       "version": "1.0.0",
       "author": "Milkyponi",
       "previewColor": "#FFE600",
       "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/cyberpunk2077.zip",
-      "tags": ["Cyberpunk", "Neon HUD", "Sci-Fi", "Glitch"],
+      "tags": [
+        "Cyberpunk",
+        "Neon HUD",
+        "Sci-Fi",
+        "Glitch"
+      ],
       "presets": {
         "fontFamily": "Chakra Petch",
         "fontSize": 17,
@@ -114,12 +136,17 @@
     {
       "id": "aceattorney",
       "name": "Ace Attorney Courtroom",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Milkyponi",
       "previewColor": "#298ABD",
       "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/aceattorney.zip",
       "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/aceattorney.png",
-      "tags": ["Visual Novel", "Courtroom", "Asset-First", "Serif"],
+      "tags": [
+        "Visual Novel",
+        "Courtroom",
+        "Asset-First",
+        "Serif"
+      ],
       "presets": {
         "fontFamily": "P052",
         "fontSize": 16,
@@ -130,6 +157,88 @@
         {
           "name": "P052",
           "label": "P052 Serif (Ace Attorney HD)"
+        }
+      ]
+    },
+    {
+      "id": "amongus",
+      "name": "Among Us Meeting Chat",
+      "version": "1.0.0",
+      "author": "Milkyponi",
+      "previewColor": "#F57D0D",
+      "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/amongus.zip",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/amongus.png",
+      "tags": [
+        "Among Us",
+        "Party Game",
+        "16 Colors",
+        "Asset-First"
+      ],
+      "presets": {
+        "fontFamily": "Liberation Sans",
+        "fontSize": 16,
+        "textColor": "#111111",
+        "recommendedLayout": "vertical"
+      },
+      "fonts": [
+        {
+          "name": "Liberation Sans",
+          "label": "Liberation Sans (Among Us Chat)"
+        }
+      ]
+    },
+    {
+      "id": "persona4golden",
+      "name": "Persona 4 Golden",
+      "version": "1.0.0",
+      "author": "Milkyponi",
+      "previewColor": "#FBB016",
+      "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/persona4golden.zip",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/persona4golden.png",
+      "tags": [
+        "JRPG",
+        "Persona",
+        "Asset-First",
+        "Serif"
+      ],
+      "presets": {
+        "fontFamily": "Noto Serif",
+        "fontSize": 16,
+        "textColor": "#FFFFFF",
+        "recommendedLayout": "vertical"
+      },
+      "fonts": [
+        {
+          "name": "Noto Serif",
+          "label": "Noto Serif (Persona 4 Golden)"
+        }
+      ]
+    },
+    {
+      "id": "hades",
+      "name": "Hades Underworld",
+      "shortCode": "HD",
+      "version": "1.0.0",
+      "author": "Milkyponi",
+      "previewColor": "#C87A52",
+      "downloadUrl": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/dist/hades.zip",
+      "previewImage": "https://raw.githubusercontent.com/Milkyponi/ky-poni-themes/main/previews/hades.png",
+      "tags": [
+        "Roguelike",
+        "Hades",
+        "Asset-First",
+        "Underworld"
+      ],
+      "presets": {
+        "fontFamily": "Alegreya Sans",
+        "fontSize": 16,
+        "textColor": "#1C1815",
+        "recommendedLayout": "vertical"
+      },
+      "fonts": [
+        {
+          "name": "Alegreya Sans",
+          "label": "Alegreya Sans (Official Hades Dialogue)"
         }
       ]
     }

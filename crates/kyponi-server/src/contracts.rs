@@ -68,3 +68,30 @@ async fn automation_cannot_overwrite_edits_or_race_a_manual_selection() {
     assert_eq!(switch("Game")["ok"], false);
     assert_eq!(s.host("state", V::Null)["active"], "Game");
 }
+
+#[tokio::test]
+async fn slow_overlay_keeps_room_for_brb_or_reconnects() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(0, dir.path().into()).await.unwrap();
+    let (tx, mut rx) = mpsc::channel(128);
+    let mut d = s.0.data.lock();
+    d.clients.insert(
+        5,
+        Client {
+            tx,
+            external: true,
+            audio: true,
+        },
+    );
+    for _ in 0..500 {
+        d.send(json!({"type":"CHAT_MESSAGE"}));
+    }
+    let brb = json!({"type":"LIVE_STATE","data":{"hidden":true}});
+    d.send(brb.clone());
+    let expected = brb.to_string();
+    assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|m| m == expected));
+    for _ in 0..129 {
+        d.send(brb.clone());
+    }
+    assert!(rx.is_closed());
+}

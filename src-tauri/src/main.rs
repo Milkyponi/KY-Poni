@@ -39,44 +39,94 @@ fn main() {
         probe();
         return;
     }
-    tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app,_,_|{
-  if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}
- })).invoke_handler(tauri::generate_handler![studio]).setup(|app|{
-  let port=std::env::var("PORT").ok().and_then(|p|p.parse().ok()).unwrap_or(19840);
-  let server=tauri::async_runtime::block_on(Server::start(port,config_dir()))?;
-  let origin=format!("http://127.0.0.1:{}/",server.port());
-  let key=uuid::Uuid::new_v4().to_string();
-  let init=format!("if(window.top===window && location.href==='{origin}') window.__KY_STUDIO__='{key}';");
-  let url=origin.parse::<tauri::Url>()?;
-  let expected=url.clone();
-  let port=server.port();
-  let w=WebviewWindowBuilder::new(app,"main",WebviewUrl::External("about:blank".parse()?))
-   .title("KY-Poni · Studio Overlay Chat").inner_size(1320.,880.).min_inner_size(1040.,720.)
-   .visible(false).initialization_script(init)
-   .on_navigation(move|u| u==&expected||u.as_str()=="about:blank"||(u.scheme()=="http"&&u.host_str()==Some("localhost")&&u.port()==Some(port)&&u.path()=="/overlay"))
-   .on_new_window(|u,_|{
-    if u.scheme()=="https"&&matches!(u.host_str(),Some("github.com"|"milkybrain.my.id"|"apps.milkybrain.my.id")){
-     #[cfg(target_os="linux")]let _=Command::new("xdg-open").arg(u.as_str()).spawn();
-     #[cfg(windows)]let _=Command::new("explorer.exe").arg(u.as_str()).spawn();
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .invoke_handler(tauri::generate_handler![studio])
+        .setup(setup)
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        rfd::MessageDialog::new()
+            .set_title("KY-Poni gagal dibuka")
+            .set_description(e.to_string())
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        std::process::exit(1);
     }
-    NewWindowResponse::Deny
-   }).build()?;
-  let host=server.clone();
-  let controller=kyponi_obs::attach(app.handle(),Arc::new(move|op,data|host.host(op,data)))?;
-  if !controller.wait_for_stream(){server.auto_connect()}
-  let mut changes=server.changes();
-  let mut stop=server.shutdown_signal();
-  let handle=app.handle().clone();
-  app.manage(Desktop{controller:controller.clone(),key,origin});
-  tauri::async_runtime::spawn(async move{
-    loop{tokio::select!{
-     result=changes.changed()=>{if result.is_err(){break}controller.refresh()}
-     _=stop.changed()=>{tokio::time::sleep(std::time::Duration::from_millis(250)).await;handle.exit(0);break}
-    }}
-  });
-  w.navigate(url)?;
-  Ok(())
- }).run(tauri::generate_context!()).expect("Gagal menjalankan KY-Poni");
+}
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let port = std::env::var("PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(19840);
+    let server = tauri::async_runtime::block_on(Server::start(port, config_dir()))?;
+    let origin = format!("http://127.0.0.1:{}/", server.port());
+    let key = uuid::Uuid::new_v4().to_string();
+    let init = format!(
+        "if(window.top===window && location.href==='{origin}') window.__KY_STUDIO__='{key}';"
+    );
+    let url = origin.parse::<tauri::Url>()?;
+    let expected = url.clone();
+    let port = server.port();
+    let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::External("about:blank".parse()?))
+        .title("KY-Poni · Studio Overlay Chat")
+        .inner_size(1320., 880.)
+        .min_inner_size(1040., 720.)
+        .background_color(tauri::window::Color(10, 9, 13, 255))
+        .visible(false)
+        .initialization_script(init)
+        .on_navigation(move |u| {
+            u == &expected
+                || u.as_str() == "about:blank"
+                || (u.scheme() == "http"
+                    && u.host_str() == Some("localhost")
+                    && u.port() == Some(port)
+                    && u.path() == "/overlay")
+        })
+        .on_new_window(|u, _| {
+            if u.scheme() == "https"
+                && matches!(
+                    u.host_str(),
+                    Some("github.com" | "milkybrain.my.id" | "apps.milkybrain.my.id")
+                )
+            {
+                #[cfg(target_os = "linux")]
+                let _ = Command::new("xdg-open").arg(u.as_str()).spawn();
+                #[cfg(windows)]
+                let _ = Command::new("explorer.exe").arg(u.as_str()).spawn();
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    let host = server.clone();
+    let controller =
+        kyponi_obs::attach(app.handle(), Arc::new(move |op, data| host.host(op, data)))?;
+    if !controller.wait_for_stream() {
+        server.auto_connect()
+    }
+    let mut changes = server.changes();
+    let mut stop = server.shutdown_signal();
+    let handle = app.handle().clone();
+    app.manage(Desktop {
+        controller: controller.clone(),
+        key,
+        origin,
+    });
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::select! {
+             result=changes.changed()=>{if result.is_err(){break}controller.refresh()}
+             _=stop.changed()=>{tokio::time::sleep(std::time::Duration::from_millis(250)).await;handle.exit(0);break}
+            }
+        }
+    });
+    w.navigate(url)?;
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -89,6 +139,9 @@ mod linux {
         }
         if env::args().any(|s| s == "--ozone-platform=x11") {
             env::set_var("GDK_BACKEND", "x11")
+        }
+        if env::args().any(|s| s == "--ozone-platform=wayland") {
+            env::set_var("GDK_BACKEND", "wayland")
         }
         if env::var_os("GDK_BACKEND").is_some()
             || env::var_os("DISPLAY").is_none()
@@ -136,11 +189,20 @@ mod linux {
 }
 #[cfg(target_os = "linux")]
 fn probe() {
-    tauri::Builder::default().setup(|app|{
-  WebviewWindowBuilder::new(app,"probe",WebviewUrl::External("about:blank".parse()?))
-   .inner_size(80.,80.).decorations(false).visible(false)
-   .initialization_script("setTimeout(()=>{let gl=document.createElement('canvas').getContext('webgl');if(gl){gl.clear(gl.COLOR_BUFFER_BIT);gl.finish();document.title='ready'}else{document.title='failed'}},100)")
-   .on_document_title_changed(|w,t|match t.as_str(){"ready"=>w.app_handle().exit(0),"failed"=>w.app_handle().exit(1),_=>{}}).build()?;
-  Ok(())
- }).run(tauri::generate_context!()).expect("WebKit probe");
+    tauri::Builder::default()
+        .setup(|app| {
+            WebviewWindowBuilder::new(app, "probe", WebviewUrl::App("index.html".into()))
+                .inner_size(80., 80.)
+                .decorations(false)
+                .visible(false)
+                .on_document_title_changed(|w, t| match t.as_str() {
+                    "ready" => w.app_handle().exit(0),
+                    "failed" => w.app_handle().exit(1),
+                    _ => {}
+                })
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("WebKit probe");
 }

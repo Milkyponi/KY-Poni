@@ -2462,6 +2462,7 @@ async function startInAppUpdate() {
     if (btnContainer) {
       btnContainer.innerHTML = `
         <button type="button" class="btn btn-secondary" onclick="dismissUpdateModal()">Tutup</button>
+        <button type="button" class="btn btn-secondary" onclick="openDownloadedFile('${escapeJsAttr(data.filePath)}')">Buka folder</button>
         <button type="button" class="btn btn-primary" style="background: linear-gradient(135deg, #10B981, #059669); border-color: #059669;" onclick="installAndRestart('${escapeJsAttr(data.filePath)}')"><span>Pasang &amp; Mulai Ulang</span></button>
       `;
       btnContainer.style.display = 'flex';
@@ -2502,13 +2503,14 @@ async function installAndRestart(filePath: string) {
 
 async function openDownloadedFile(filePath: string) {
   try {
-    await fetch('/api/updater/open', {
+    const res = await fetch('/api/updater/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filePath }),
     });
+    if (!res.ok) throw new Error((await res.json()).error);
   } catch (e) {
-    console.error(e);
+    alert('Gagal membuka folder. ' + (e as Error).message);
   }
 }
 

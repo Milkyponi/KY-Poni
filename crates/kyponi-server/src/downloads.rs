@@ -225,6 +225,35 @@ fn open_dir(path: &Path) -> Result<()> {
     .map_err(err)?;
     Ok(())
 }
+const SNAPSHOT: &str = include_str!("../../../src/catalog/catalog.json");
+static PACKAGES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../src/catalog/packages");
+
+fn offline_package(item: &V) -> Option<Vec<u8>> {
+    let catalog: V = serde_json::from_str(SNAPSHOT).ok()?;
+    let id = string(&item["id"]);
+    catalog["themes"].as_array()?.iter().find(|t| {
+        t["id"] == id && t["version"] == item["version"] && t["downloadUrl"] == item["downloadUrl"]
+    })?;
+    Some(PACKAGES.get_file(format!("{id}.zip"))?.contents().to_vec())
+}
+
+#[test]
+fn offline_themes_match_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("themes");
+    fs::create_dir(&root).unwrap();
+    let mut catalog: V = serde_json::from_str(SNAPSHOT).unwrap();
+    for item in catalog["themes"].as_array_mut().unwrap() {
+        let id = string(&item["id"]);
+        if !BUILTIN.contains(&id) {
+            unpack(&root, id, &offline_package(item).unwrap()).unwrap();
+            assert!(has_theme(dir.path(), id));
+            item["version"] = json!("99.0.0");
+            assert!(offline_package(item).is_none());
+        }
+    }
+    assert_eq!(installed(dir.path()).len(), 9);
+}
 impl Manager {
     async fn catalog(&self, dir: &Path, refresh: bool) -> Result<V> {
         let previous = self.cache.lock().clone();
@@ -244,10 +273,9 @@ impl Manager {
                     *self.cache.lock() = Some((Instant::now(), v.clone()));
                     v
                 }
-                None => previous.map(|p| p.1).unwrap_or(
-                    serde_json::from_str(include_str!("../../../src/catalog/catalog.json"))
-                        .map_err(err)?,
-                ),
+                None => previous
+                    .map(|p| p.1)
+                    .unwrap_or(serde_json::from_str(SNAPSHOT).map_err(err)?),
             }
         };
         let items = c["themes"].as_array_mut().ok_or("Katalog tidak valid.")?;
@@ -310,7 +338,9 @@ impl Manager {
                     {
                         return Err("URL tema tidak cocok dengan katalog.".into());
                     }
-                    let bytes = download(url, 40 * MIB, None).await?;
+                    let bytes = download(url, 40 * MIB, None)
+                        .await
+                        .or_else(|error| offline_package(item).ok_or(error))?;
                     if let Some(hash) = item["sha256"].as_str() {
                         if format!("{:x}", Sha256::digest(&bytes)) != hash {
                             return Err("Checksum tema tidak cocok.".into());
@@ -351,20 +381,22 @@ impl Manager {
                 Ok(json!({"success":true,"filePath":out,"fileName":name}))
             }
             ("POST", "/api/updater/open" | "/api/updater/restart") => {
+                let _lock = self.writing.lock().await;
                 let (p, hash) = self
                     .pending
                     .lock()
                     .clone()
                     .ok_or("Unduh pembaruan dahulu.")?;
+                let bytes = fs::read(&p).map_err(err)?;
                 if p != Path::new(string(&b["filePath"]))
-                    || format!("{:x}", Sha256::digest(fs::read(&p).map_err(err)?)) != hash
+                    || format!("{:x}", Sha256::digest(&bytes)) != hash
                 {
                     return Err("Berkas belum diverifikasi.".into());
                 }
                 if path.ends_with("/open") {
                     open_dir(&dir.join("updates"))?
                 } else {
-                    restart(&p)?;
+                    restart(&bytes)?;
                     s.0.stop.send_replace(true);
                 }
                 Ok(json!({"success":true,"path":p}))
@@ -389,17 +421,54 @@ fn save_executable(bytes: &[u8], out: &Path) -> Result<()> {
     tmp.persist(out).map_err(err)?;
     Ok(())
 }
-fn restart(p: &Path) -> Result<()> {
+fn restart(bytes: &[u8]) -> Result<()> {
     #[cfg(windows)]
     {
-        Command::new(p).spawn().map_err(err)?;
+        use std::os::windows::process::CommandExt;
+        let app = std::env::var_os("PORTABLE_EXECUTABLE_FILE")
+            .map(PathBuf::from)
+            .unwrap_or(std::env::current_exe().map_err(err)?);
+        let dir = app.parent().ok_or("Lokasi aplikasi tidak valid.")?;
+        let mut tmp = NamedTempFile::new_in(dir).map_err(err)?;
+        tmp.write_all(bytes).map_err(err)?;
+        tmp.as_file().sync_all().map_err(err)?;
+        let (file, stage) = tmp.keep().map_err(err)?;
+        drop(file);
+        // Wait for both the WebView host and the portable launcher to release the exe.
+        let result = Command::new("powershell.exe")
+            .creation_flags(0x08000000)
+            .env("KY_STAGE", &stage)
+            .env("KY_APP", app)
+            .env("KY_HASH", format!("{:x}", Sha256::digest(bytes)))
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                r#"
+$ErrorActionPreference='Stop'
+for ($i=0; $i -lt 60; $i++) {
+  Start-Sleep -Milliseconds 500
+  if ((Get-FileHash -LiteralPath $env:KY_STAGE -Algorithm SHA256).Hash -ne $env:KY_HASH) { exit 1 }
+  try { [IO.File]::Replace($env:KY_STAGE,$env:KY_APP,$null) } catch { continue }
+  Start-Process -FilePath $env:KY_APP
+  exit 0
+}
+Remove-Item -LiteralPath $env:KY_STAGE
+Start-Process -FilePath $env:KY_APP
+"#,
+            ])
+            .spawn();
+        if let Err(e) = result {
+            let _ = fs::remove_file(stage);
+            return Err(err(e));
+        }
     }
     #[cfg(not(windows))]
     {
         let Some(app) = std::env::var_os("APPIMAGE") else {
             return Err("Buka folder pembaruan dan pasang AppImage secara manual.".into());
         };
-        save_executable(&fs::read(p).map_err(err)?, Path::new(&app))?;
+        save_executable(bytes, Path::new(&app))?;
         Command::new("sh")
             .args(["-c", "sleep 2; exec \"$1\"", "ky-poni"])
             .arg(app)
@@ -416,11 +485,15 @@ async fn release() -> Result<(V, String)> {
     let tag = string(&data["tag_name"]).trim_start_matches('v');
     let latest = semver::Version::parse(tag).map_err(err)?;
     let suffix = if cfg!(windows) { ".exe" } else { ".appimage" };
+    let name = format!("ky-poni-{tag}{suffix}").to_lowercase();
+    let expected = format!("https://github.com/milkyponi/ky-poni/releases/download/v{tag}/{name}");
     let a = data["assets"]
         .as_array()
         .and_then(|a| {
-            a.iter()
-                .find(|i| string(&i["name"]).to_lowercase().ends_with(suffix))
+            a.iter().find(|i| {
+                string(&i["name"]).eq_ignore_ascii_case(&name)
+                    && string(&i["browser_download_url"]).eq_ignore_ascii_case(&expected)
+            })
         })
         .unwrap_or(&V::Null);
     Ok((
