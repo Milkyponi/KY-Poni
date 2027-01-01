@@ -1,0 +1,1 @@
+{"identifier":"studio-local","description":"Only the loopback Studio window","windows":["main"],"remote":{"urls":["http://127.0.0.1:*/"]},"permissions":["studio","core:event:allow-listen","core:event:allow-unlisten"]}

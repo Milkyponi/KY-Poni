@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "studio"
+description = "Studio desktop controls"
+commands.allow = ["studio"]
